@@ -11,6 +11,7 @@ import 'package:mdi_build/core/models/work_situation.dart';
 import 'package:mdi_build/core/utils/formatting.dart';
 import 'package:mdi_build/features/devis/presentation/providers/devis_providers.dart';
 import 'package:mdi_build/features/projects/presentation/providers/projects_providers.dart';
+import 'package:mdi_build/features/encaissements/presentation/payments_providers.dart';
 import 'package:mdi_build/features/situations/data/situations_repository.dart';
 import 'package:mdi_build/features/situations/presentation/situation_page.dart';
 import 'package:mdi_build/features/situations/presentation/situations_providers.dart';
@@ -185,50 +186,68 @@ void main() {
     });
   });
 
-  testWidgets('saisir l’avancement puis valider la situation',
-      (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.binding.setSurfaceSize(const Size(430, 1600));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final repo = _Repo();
-    final draft = draftNextSituation(
-      quote: _quote,
-      quoteItems: _items,
-      last: null,
-      lastLines: const [],
-      today: DateTime(2026, 10, 31),
-    );
-    await tester.pumpWidget(_app(
-      SituationPage(
-        situation: draft.situation,
-        lines: draft.lines,
-        marketTitle: _quote.title,
-        isLast: true,
-      ),
-      [situationsRepositoryProvider.overrideWithValue(repo)],
-    ));
-    await tester.pumpAndSettle();
+  for (final paymentsActive in [false, true]) {
+    testWidgets(
+        'saisir l’avancement puis valider la situation '
+        '(encaissements ${paymentsActive ? 'activés' : 'pas encore activés'})',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(430, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final repo = _Repo();
+      final draft = draftNextSituation(
+        quote: _quote,
+        quoteItems: _items,
+        last: null,
+        lastLines: const [],
+        today: DateTime(2026, 10, 31),
+      );
+      await tester.pumpWidget(_app(
+        SituationPage(
+          situation: draft.situation,
+          lines: draft.lines,
+          marketTitle: _quote.title,
+          isLast: true,
+        ),
+        [
+          situationsRepositoryProvider.overrideWithValue(repo),
+          paymentsModuleActiveProvider
+              .overrideWith((ref) async => paymentsActive),
+          documentPaymentsProvider.overrideWith((ref, key) async => const []),
+        ],
+      ));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Situation n°1'), findsOneWidget);
-    expect(find.text(formatAmount(0)), findsWidgets);
+      expect(find.text('Situation n°1'), findsOneWidget);
+      expect(find.text(formatAmount(0)), findsWidgets);
 
-    // Installation de chantier terminée : 45 000 HT.
-    await tester.tap(find.byTooltip('Ligne terminée (100 %)').last);
-    await tester.pumpAndSettle();
-    expect(find.text(formatAmount(45000 * 1.19 * 0.95)), findsWidgets);
+      // Installation de chantier terminée : 45 000 HT.
+      await tester.tap(find.byTooltip('Ligne terminée (100 %)').last);
+      await tester.pumpAndSettle();
+      expect(find.text(formatAmount(45000 * 1.19 * 0.95)), findsWidgets);
 
-    await tester.tap(find.text('Valider'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Valider').last);
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Valider'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Valider').last);
+      await tester.pumpAndSettle();
 
-    final (situation, lines) = repo.saved.single;
-    expect(situation.status, 'validee');
-    expect(lines[1].progressPercent, 100);
-    expect(lines[0].progressPercent, 0);
-    expect(find.text('Encaissement'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      final (situation, lines) = repo.saved.single;
+      expect(situation.status, 'validee');
+      expect(lines[1].progressPercent, 100);
+      expect(lines[0].progressPercent, 0);
+      if (paymentsActive) {
+        // Le « déjà encaissé » vient des reçus : plus de saisie manuelle.
+        expect(find.text('Encaissement'), findsNothing);
+        expect(find.widgetWithText(FilledButton, 'Encaisser'), findsWidgets);
+        expect(find.text('Encaissements'), findsOneWidget);
+        expect(find.text('Aucun encaissement pour le moment.'), findsOneWidget);
+      } else {
+        expect(find.text('Encaissement'), findsOneWidget);
+        expect(find.text('Encaissements'), findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('l’onglet résume les marchés et leurs situations',
       (tester) async {

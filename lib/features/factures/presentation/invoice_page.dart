@@ -3,12 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_palette_colors.dart';
+import '../../../core/models/payment.dart';
 import '../../../core/models/project_invoice.dart';
 import '../../../core/services/pdf_letterhead.dart';
 import '../../../core/utils/number_input.dart';
 import '../../../shared/presentation/party_pickers.dart';
 import '../../../shared/presentation/premium_ui.dart';
 import '../../devis/presentation/providers/devis_providers.dart';
+import '../../encaissements/presentation/payment_ui.dart';
+import '../../encaissements/presentation/payments_providers.dart';
 import '../../projects/presentation/providers/current_profile_provider.dart';
 import '../../projects/presentation/providers/selected_project_provider.dart';
 import '../../settings/presentation/providers/clients_providers.dart';
@@ -326,6 +329,24 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
     _snack('${selection.lines.length} ligne(s) importée(s).');
   }
 
+  /// Relit le « déjà réglé » et l'état tenus à jour par les encaissements.
+  Future<void> _reloadPaid() async {
+    final current = _invoice;
+    if (current == null) {
+      return;
+    }
+    final fresh =
+        await ref.read(invoicesRepositoryProvider).fetchInvoiceById(current.id);
+    if (fresh == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _invoice =
+          current.copyWith(amountPaid: fresh.amountPaid, status: fresh.status);
+      _paid.text = formatDecimal(fresh.amountPaid, maxDecimals: 2);
+    });
+  }
+
   Future<void> _pickDate({required bool due}) async {
     final initial = due ? (_dueDate ?? _issueDate) : _issueDate;
     final picked = await showDatePicker(
@@ -380,6 +401,22 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
     final day = DateFormat('dd/MM/yyyy');
     final status =
         InvoiceTotals.statusFor(_status, totals.ttc, totals.amountPaid);
+    // Encaissements installés : le « déjà réglé » ne se saisit plus ici.
+    final paymentsActive =
+        ref.watch(paymentsModuleActiveProvider).value ?? false;
+    final invoiceId = _invoice?.id;
+    if (paymentsActive && invoiceId != null) {
+      ref.listen(
+        documentPaymentsProvider((invoiceId: invoiceId, situationId: null)),
+        (previous, next) {
+          if (previous?.hasValue == true &&
+              next.hasValue &&
+              !identical(previous!.value, next.value)) {
+            _reloadPaid();
+          }
+        },
+      );
+    }
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -545,34 +582,53 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
           onDiscountChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 16),
+        if (paymentsActive && invoiceId != null) ...[
+          DocumentPaymentsCard(
+            projectId: projectId,
+            kind: PaymentTargetKind.invoice,
+            documentId: invoiceId,
+            total: totals.ttc,
+            paid: totals.amountPaid,
+            open: status != 'brouillon' && status != 'annulee',
+            onChanged: _reloadPaid,
+          ),
+          const SizedBox(height: 16),
+        ],
         PremiumSurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const PremiumSectionHeader(title: 'Règlement'),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _paid,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Montant déjà réglé (DA)',
-                        prefixIcon: Icon(Icons.payments_outlined),
+              if (paymentsActive && invoiceId == null)
+                Text(
+                  'Les paiements se saisissent avec « Encaisser » une fois '
+                  'la facture enregistrée.',
+                  style: TextStyle(color: colors.textSoft),
+                ),
+              if (!paymentsActive)
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _paid,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Montant déjà réglé (DA)',
+                          prefixIcon: Icon(Icons.payments_outlined),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  TextButton(
-                    onPressed: () => setState(() =>
-                        _paid.text = formatDecimal(totals.ttc, maxDecimals: 2)),
-                    child: const Text('Tout est réglé'),
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 12),
+                    TextButton(
+                      onPressed: () => setState(() => _paid.text =
+                          formatDecimal(totals.ttc, maxDecimals: 2)),
+                      child: const Text('Tout est réglé'),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 8),
               Text(
                 'Reste à payer : ${money.format(totals.remaining)} DA',

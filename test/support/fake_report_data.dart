@@ -1,4 +1,5 @@
 import 'package:mdi_build/core/models/checklist_item.dart';
+import 'package:mdi_build/core/models/payment.dart';
 import 'package:mdi_build/core/models/payroll.dart';
 import 'package:mdi_build/core/models/project_document.dart';
 import 'package:mdi_build/core/models/project_invoice.dart';
@@ -51,6 +52,10 @@ class FakeReportData implements ReportDataRepository {
   Future<WithLines<ProjectInvoice, InvoiceLineItem>> invoices(
           String companyId, String? projectId) async =>
       const WithLines([], {});
+
+  @override
+  Future<List<Payment>> payments(String companyId, String? projectId) async =>
+      const [];
 
   @override
   Future<List<ChecklistItem>> checklist(

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/checklist_item.dart';
 import '../../../core/models/client.dart';
+import '../../../core/models/payment.dart';
 import '../../../core/models/payroll.dart';
 import '../../../core/models/project_document.dart';
 import '../../../core/models/project_invoice.dart';
@@ -13,6 +14,7 @@ import '../../../core/models/quote_line_item.dart';
 import '../../../core/models/settings_user_entry.dart';
 import '../../../core/models/site_journal_entry.dart';
 import '../../../core/models/supplier.dart';
+import '../../../core/providers/missing_table.dart';
 import '../../../core/providers/module_refresh_provider.dart';
 import '../../projects/presentation/providers/current_profile_provider.dart';
 import '../../projects/presentation/providers/projects_providers.dart';
@@ -63,6 +65,10 @@ final reportInvoicesProvider =
     FutureProvider.family<WithLines<ProjectInvoice, InvoiceLineItem>, String?>(
         (ref, p) => _load(
             ref, p, const WithLines([], {}), (repo, c) => repo.invoices(c, p)));
+
+final reportPaymentsProvider = FutureProvider.family<List<Payment>, String?>(
+    (ref, p) => _load(ref, p, const [], (repo, c) => repo.payments(c, p)),
+    retry: retryUnlessMissingTable);
 
 final reportChecklistProvider =
     FutureProvider.family<List<ChecklistItem>, String?>(
@@ -155,6 +161,35 @@ final reportSectionProvider =
     case ReportSection.invoices:
       final d = await ref.watch(reportInvoicesProvider(p).future);
       return buildInvoicesReport(d.records, d.lines, context);
+    case ReportSection.payments:
+      final List<Payment> payments;
+      try {
+        payments = await ref.watch(reportPaymentsProvider(p).future);
+      } catch (error) {
+        if (!isMissingTableError(error)) {
+          rethrow;
+        }
+        return const ReportSectionResult(
+          section: ReportSection.payments,
+          notes: [
+            'Encaissements pas encore activés dans la base (script SQL '
+                '2026_encaissements.sql).',
+          ],
+        );
+      }
+      final (invoices, quotes) = await (
+        ref.watch(reportInvoicesProvider(p).future),
+        ref.watch(reportQuotesProvider(p).future),
+      ).wait;
+      final invoiceNumbers = {for (final i in invoices.records) i.id: i.number};
+      final quoteTitles = {for (final q in quotes.records) q.id: q.title};
+      return buildPaymentsReport(payments, context, purposes: {
+        for (final pay in payments)
+          if (invoiceNumbers[pay.invoiceId] != null)
+            pay.id: 'Facture ${invoiceNumbers[pay.invoiceId]}'
+          else if (quoteTitles[pay.quoteId] != null)
+            pay.id: 'Avance — devis « ${quoteTitles[pay.quoteId]} »',
+      });
     case ReportSection.checklist:
       return buildChecklistReport(
           await ref.watch(reportChecklistProvider(p).future), context);

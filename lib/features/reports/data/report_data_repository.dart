@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/models/checklist_item.dart';
+import '../../../core/models/payment.dart';
 import '../../../core/models/payroll.dart';
 import '../../../core/models/project_document.dart';
 import '../../../core/models/project_invoice.dart';
@@ -132,6 +133,12 @@ class ReportDataRepository {
         e.key: [for (final r in e.value) InvoiceLineItem.fromMap(r)],
     });
   }
+
+  Future<List<Payment>> payments(String companyId, String? projectId) async => [
+        for (final r in await _all('payments',
+            companyId: companyId, projectId: projectId))
+          Payment.fromMap(r),
+      ];
 
   /// Check-list : sur un projet, ses tâches et les tâches générales.
   Future<List<ChecklistItem>> checklist(

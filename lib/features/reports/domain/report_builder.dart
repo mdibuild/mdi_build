@@ -4,6 +4,7 @@
 
 import '../../../core/models/checklist_item.dart';
 import '../../../core/models/document_layout.dart';
+import '../../../core/models/payment.dart';
 import '../../../core/models/payroll.dart';
 import '../../../core/models/project_document.dart';
 import '../../../core/models/project_invoice.dart';
@@ -27,6 +28,7 @@ enum ReportSection {
   purchases('Achats', 'achats'),
   quotes('Devis', 'devis'),
   invoices('Factures', 'devis'),
+  payments('Encaissements', 'encaissements'),
   checklist('Check-list', 'checklist'),
   documents('Documents', 'documents'),
   payroll('Paye', 'paye');
@@ -616,6 +618,90 @@ ReportSectionResult buildInvoicesReport(
     notes: const ['Factures annulées exclues.'],
   );
 }
+
+// ---------------------------------------------------------- Encaissements
+
+/// [purposes] : objet de chaque encaissement (pièce réglée), par id.
+ReportSectionResult buildPaymentsReport(
+  List<Payment> payments,
+  ReportContext c, {
+  Map<String, String> purposes = const {},
+}) {
+  final list = payments.where((p) => c.period.contains(p.date)).toList()
+    ..sort(Payment.chronological);
+  var total = 0.0;
+  var onDocuments = 0.0;
+  final byMethod = <PaymentMethod, double>{};
+  for (final p in list) {
+    total += p.amount;
+    if (p.settlesDocument) {
+      onDocuments += p.amount;
+    }
+    byMethod.update(p.method, (v) => v + p.amount, ifAbsent: () => p.amount);
+  }
+  final methods = byMethod.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  return ReportSectionResult(
+    section: ReportSection.payments,
+    figures: [
+      ReportFigure('Reçus', '${list.length}'),
+      ReportFigure('Encaissé', formatAmount(total)),
+      ReportFigure('Factures et situations', formatAmount(onDocuments)),
+      ReportFigure('Avances et sans pièce', formatAmount(total - onDocuments)),
+      for (final m in methods) ReportFigure(m.key.label, formatAmount(m.value)),
+    ],
+    tables: [
+      ReportTable(
+        columns: [
+          const ReportColumn('Reçu', flex: 1.1),
+          const ReportColumn('Date'),
+          if (c.allProjects) const ReportColumn('Projet', flex: 1.3),
+          const ReportColumn('Client', flex: 1.4),
+          const ReportColumn('Objet', flex: 1.8),
+          const ReportColumn('Mode', flex: 1.1),
+          const ReportColumn('Montant', numeric: true, flex: 1.3),
+        ],
+        rows: [
+          for (final p in list)
+            [
+              p.number,
+              formatDay(p.date),
+              if (c.allProjects) c.names.project(p.projectId),
+              p.payerName.trim().isNotEmpty
+                  ? p.payerName.trim()
+                  : c.names.client(p.clientId, p.projectId),
+              purposes[p.id] ?? _paymentPurpose(p),
+              [
+                p.method.label,
+                if (p.reference.trim().isNotEmpty) p.reference.trim(),
+              ].join(' '),
+              formatAmount(p.amount),
+            ],
+        ],
+        totalRow: list.isEmpty
+            ? null
+            : [
+                'Total',
+                '',
+                if (c.allProjects) '',
+                _plural(list.length, 'reçu'),
+                '',
+                '',
+                formatAmount(total),
+              ],
+        emptyText: 'Aucun encaissement sur la période.',
+      ),
+    ],
+  );
+}
+
+String _paymentPurpose(Payment p) => switch (p.targetKind) {
+      PaymentTargetKind.invoice => 'Facture',
+      PaymentTargetKind.situation => 'Situation de travaux',
+      PaymentTargetKind.quote => 'Avance sur devis',
+      PaymentTargetKind.none =>
+        p.notes.trim().isNotEmpty ? p.notes.trim() : 'Sans pièce',
+    };
 
 // ------------------------------------------------------------- Check-list
 

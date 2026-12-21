@@ -15,6 +15,7 @@ import 'package:mdi_build/core/models/role_permissions.dart';
 import 'package:mdi_build/core/models/purchase_item.dart';
 import 'package:mdi_build/core/models/quote_line_item.dart';
 import 'package:mdi_build/core/models/work_situation.dart';
+import 'package:mdi_build/core/providers/missing_table.dart';
 import 'package:mdi_build/core/utils/formatting.dart';
 import 'package:mdi_build/features/budget/domain/project_budget.dart';
 import 'package:mdi_build/features/budget/presentation/budget_page.dart';
@@ -237,12 +238,12 @@ void main() {
     expect(budgets.single.progressPercent, closeTo(20, 0.001));
     expect(situations.calls, 1); // aucun nouvel essai
     expect(
-      isSituationsTableMissing(
+      isMissingTableError(
           const PostgrestException(message: 'x', code: 'PGRST205')),
       isTrue,
     );
     expect(
-      isSituationsTableMissing(
+      isMissingTableError(
           const PostgrestException(message: 'x', code: '42501')),
       isFalse,
     );

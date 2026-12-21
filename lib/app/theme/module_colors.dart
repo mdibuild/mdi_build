@@ -16,6 +16,7 @@ class ModuleColors {
   static const planning = Color(0xFF2563EB); // bleu
   static const journal = Color(0xFF4D7C0F); // vert olive
   static const budget = Color(0xFF0D9488); // turquoise
+  static const encaissements = Color(0xFF059669); // émeraude
   static const achats = Color(0xFFB45309); // ambre
   static const documents = Color(0xFF7C3AED); // violet
   static const paye = Color(0xFFDB2777); // rose
@@ -36,6 +37,7 @@ class ModuleColors {
     '/planning': planning,
     '/journal': journal,
     '/budget': budget,
+    '/encaissements': encaissements,
     '/achats': achats,
     '/documents': documents,
     '/paye': paye,

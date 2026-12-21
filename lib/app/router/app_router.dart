@@ -11,6 +11,7 @@ import '../../features/auth/presentation/login_page.dart';
 import '../../features/chat/presentation/chat_page.dart';
 import '../../features/checklist/presentation/checklist_page.dart';
 import '../../features/budget/presentation/budget_page.dart';
+import '../../features/encaissements/presentation/encaissements_page.dart';
 import '../../features/journal/presentation/journal_page.dart';
 import '../../features/paye/presentation/paye_page.dart';
 import '../../features/dashboard/presentation/dashboard_page.dart';
@@ -123,8 +124,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               path: '/checklist',
               builder: (context, state) => const ChecklistPage()),
           GoRoute(
-              path: '/budget',
-              builder: (context, state) => const BudgetPage()),
+              path: '/budget', builder: (context, state) => const BudgetPage()),
+          GoRoute(
+              path: '/encaissements',
+              builder: (context, state) => const EncaissementsPage()),
           GoRoute(
               path: '/journal',
               builder: (context, state) => const JournalPage()),

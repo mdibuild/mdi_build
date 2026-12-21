@@ -5,11 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_palette_colors.dart';
 import '../../../app/theme/module_colors.dart';
 import '../../../core/models/document_layout.dart';
+import '../../../core/models/payment.dart';
 import '../../../core/models/work_situation.dart';
 import '../../../core/services/pdf_letterhead.dart';
 import '../../../core/utils/formatting.dart';
 import '../../../core/utils/number_input.dart';
 import '../../../shared/presentation/premium_ui.dart';
+import '../../encaissements/presentation/payment_form_page.dart';
+import '../../encaissements/presentation/payment_ui.dart';
+import '../../encaissements/presentation/payments_providers.dart';
 import '../../projects/presentation/providers/selected_project_provider.dart';
 import '../../settings/presentation/providers/clients_providers.dart';
 import '../../settings/presentation/providers/company_providers.dart';
@@ -235,6 +239,39 @@ class _SituationPageState extends ConsumerState<SituationPage> {
     );
   }
 
+  /// Relit le « déjà encaissé » et le statut tenus à jour par les
+  /// encaissements.
+  Future<void> _reloadPaid() async {
+    if (!_situation.isSaved) {
+      return;
+    }
+    try {
+      final fresh =
+          await ref.read(situationsRepositoryProvider).fetchById(_situation.id);
+      if (fresh == null || !mounted) {
+        return;
+      }
+      setState(() => _situation = _situation.copyWith(
+            amountPaid: fresh.amountPaid,
+            status: fresh.status,
+          ));
+    } catch (_) {
+      // La fiche garde l'ancien montant ; la liste sera relue au retour.
+    }
+  }
+
+  Future<void> _collect() async {
+    final saved = await openPaymentForm(
+      context,
+      projectId: _situation.projectId,
+      kind: PaymentTargetKind.situation,
+      targetId: _situation.id,
+    );
+    if (saved != null) {
+      await _reloadPaid();
+    }
+  }
+
   Future<void> _updateHeader(WorkSituation next, String message) async {
     setState(() => _saving = true);
     try {
@@ -332,6 +369,24 @@ class _SituationPageState extends ConsumerState<SituationPage> {
         widget.isLast &&
         _situation.isDraft &&
         _situation.isSaved;
+    // Encaissements installés : le « déjà encaissé » vient des reçus.
+    final paymentsActive =
+        ref.watch(paymentsModuleActiveProvider).value ?? false;
+    final showPayments =
+        paymentsActive && _situation.isSaved && !_situation.isDraft;
+    final remaining = totals.net - _situation.amountPaid;
+    if (showPayments) {
+      ref.listen(
+        documentPaymentsProvider((invoiceId: null, situationId: _situation.id)),
+        (previous, next) {
+          if (previous?.hasValue == true &&
+              next.hasValue &&
+              !identical(previous!.value, next.value)) {
+            _reloadPaid();
+          }
+        },
+      );
+    }
 
     return PopScope(
       canPop: !_changed || !_editable,
@@ -403,11 +458,18 @@ class _SituationPageState extends ConsumerState<SituationPage> {
                   onPressed: _backToDraft,
                   child: const Text('Modifier'),
                 ),
-              FilledButton.icon(
-                onPressed: _recordPayment,
-                icon: const Icon(Icons.payments_outlined),
-                label: const Text('Encaissement'),
-              ),
+              if (!paymentsActive)
+                FilledButton.icon(
+                  onPressed: _recordPayment,
+                  icon: const Icon(Icons.payments_outlined),
+                  label: const Text('Encaissement'),
+                )
+              else if (canEditPayments(ref) && remaining > 0.005)
+                FilledButton.icon(
+                  onPressed: _collect,
+                  icon: const Icon(Icons.point_of_sale_outlined),
+                  label: const Text('Encaisser'),
+                ),
             ],
           ],
         ),
@@ -502,6 +564,18 @@ class _SituationPageState extends ConsumerState<SituationPage> {
                   ),
                 const SizedBox(height: 8),
                 _TotalsCard(totals: totals),
+                if (showPayments) ...[
+                  const SizedBox(height: 14),
+                  DocumentPaymentsCard(
+                    projectId: _situation.projectId,
+                    kind: PaymentTargetKind.situation,
+                    documentId: _situation.id,
+                    total: totals.net,
+                    paid: _situation.amountPaid,
+                    open: true,
+                    onChanged: _reloadPaid,
+                  ),
+                ],
               ],
             ),
           ),

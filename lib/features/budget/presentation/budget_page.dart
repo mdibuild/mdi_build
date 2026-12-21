@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_palette_colors.dart';
 import '../../../app/theme/module_colors.dart';
+import '../../../core/models/payment.dart';
 import '../../../core/models/project.dart';
 import '../../../core/utils/formatting.dart';
 import '../../../core/models/work_situation.dart' show formatPercent;
 import '../../../shared/presentation/premium_ui.dart';
 import '../../../shared/presentation/project_module_scaffold.dart';
 import '../../projects/presentation/providers/project_scope_provider.dart';
+import '../../encaissements/presentation/payments_providers.dart';
 import '../../reports/presentation/report_providers.dart';
 import '../../situations/presentation/situations_providers.dart';
 import '../domain/project_budget.dart';
@@ -29,6 +31,13 @@ final projectBudgetsProvider = FutureProvider<List<ProjectBudget>>((ref) async {
       // Situations pas encore activées dans la base.
       situations = const SituationsData([], {});
     }
+    List<Payment> payments;
+    try {
+      payments = await ref.watch(projectPaymentsProvider(p.id).future);
+    } catch (_) {
+      // Encaissements pas encore activés, ou fermés à ce rôle.
+      payments = const [];
+    }
     return ProjectBudget(
       project: p,
       quotes: quotes.records,
@@ -39,6 +48,7 @@ final projectBudgetsProvider = FutureProvider<List<ProjectBudget>>((ref) async {
       invoiceItems: invoices.lines,
       situations: situations.situations,
       situationLines: situations.linesBySituation,
+      payments: payments,
     );
   }
 
@@ -360,6 +370,8 @@ class ProjectBudgetCard extends StatelessWidget {
               ),
               if (b.retentions > 0)
                 ('Retenues de garantie', b.retentions, null),
+              if (b.advances > 0)
+                ('Avances et paiements sans pièce', b.advances, null),
               if (b.hasMarket)
                 (
                   'Marge si achats en cours',

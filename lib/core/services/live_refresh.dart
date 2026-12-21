@@ -44,6 +44,7 @@ const liveRefreshOptionalGroups = [
   ],
   ['site_journal_entries'],
   ['work_situations', 'work_situation_lines'],
+  ['payments'],
 ];
 
 /// Regroupe une rafale de changements (un devis = un en-tête + N lignes)

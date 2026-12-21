@@ -37,6 +37,7 @@ class MainShellPage extends StatelessWidget {
         ('/dashboard', Icons.space_dashboard_outlined, 'Tableau de bord'),
         ('/projects', Icons.apartment_outlined, 'Projets'),
         ('/budget', Icons.account_balance_wallet_outlined, 'Budget'),
+        ('/encaissements', Icons.point_of_sale_outlined, 'Encaissements'),
         ('/checklist', Icons.checklist_rtl_outlined, 'Check-list'),
       ]
     ),
@@ -235,8 +236,8 @@ class MainShellPage extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: colors.onHeader
-                                      .withValues(alpha: 0.75),
+                                  color:
+                                      colors.onHeader.withValues(alpha: 0.75),
                                 ),
                               ),
                             ),
@@ -421,8 +422,8 @@ class _NavRailContent extends ConsumerWidget {
                       foregroundColor: const Color(0xFFFF8A80),
                       iconColor: const Color(0xFFFF8A80),
                       backgroundColor: Colors.white.withValues(alpha: 0.06),
-                      side:
-                          const BorderSide(color: Color(0xFFFF8A80), width: 1.6),
+                      side: const BorderSide(
+                          color: Color(0xFFFF8A80), width: 1.6),
                       minimumSize: const Size(0, 46),
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                     ),

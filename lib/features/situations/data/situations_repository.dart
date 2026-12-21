@@ -19,6 +19,12 @@ class SituationsRepository {
     return [for (final r in rows) WorkSituation.fromMap(r)];
   }
 
+  Future<WorkSituation?> fetchById(String id) async {
+    final row =
+        await _db.from('work_situations').select().eq('id', id).maybeSingle();
+    return row == null ? null : WorkSituation.fromMap(row);
+  }
+
   /// Lignes des situations données (une seule requête), dans l'ordre.
   Future<Map<String, List<SituationLine>>> fetchLines(List<String> ids) async {
     if (ids.isEmpty) {

@@ -74,8 +74,7 @@ const appModules = <AppModule>[
     hasEdit: false,
   ),
   AppModule(key: 'planning', label: 'Planning', routes: ['/planning']),
-  AppModule(
-      key: 'journal', label: 'Journal de chantier', routes: ['/journal']),
+  AppModule(key: 'journal', label: 'Journal de chantier', routes: ['/journal']),
   AppModule(key: 'achats', label: 'Achats', routes: ['/achats']),
   AppModule(key: 'documents', label: 'Documents', routes: ['/documents']),
   AppModule(key: 'paye', label: 'Paye', routes: ['/paye']),
@@ -86,6 +85,12 @@ const appModules = <AppModule>[
     label: 'Budget & rentabilité',
     routes: ['/budget'],
     hasEdit: false,
+    defaultLevel: PermissionLevel.none,
+  ),
+  AppModule(
+    key: 'encaissements',
+    label: 'Encaissements',
+    routes: ['/encaissements'],
     defaultLevel: PermissionLevel.none,
   ),
   AppModule(

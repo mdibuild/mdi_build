@@ -2,6 +2,7 @@
 // (budget, devis signés), ce qui est dépensé (achats) et ce qui est facturé
 // et encaissé (factures, situations de travaux).
 
+import '../../../core/models/payment.dart';
 import '../../../core/models/project.dart';
 import '../../../core/models/project_invoice.dart';
 import '../../../core/models/project_quote.dart';
@@ -28,6 +29,7 @@ class ProjectBudget {
     required Map<String, List<InvoiceLineItem>> invoiceItems,
     required List<WorkSituation> situations,
     required Map<String, List<SituationLine>> situationLines,
+    List<Payment> payments = const [],
   }) {
     for (final q in quotes) {
       final ht = quoteHt(q, quoteItems[q.id] ?? const []) ?? 0;
@@ -56,6 +58,14 @@ class ProjectBudget {
           globalDiscountPercent: i.discountPercent);
       billed += t.ttc;
       collected += i.amountPaid;
+    }
+    // Avances sur devis et paiements sans pièce : les encaissements d'une
+    // facture ou d'une situation sont déjà dans son « déjà réglé ».
+    for (final p in payments) {
+      if (!p.settlesDocument) {
+        collected += p.amount;
+        advances += p.amount;
+      }
     }
     // Avancement : dernière situation de chaque marché.
     final lastByQuote = <String, WorkSituation>{};
@@ -104,6 +114,9 @@ class ProjectBudget {
   /// Factures émises TTC + situations validées (net à payer).
   double billed = 0;
   double collected = 0;
+
+  /// Avances sur devis et paiements sans pièce (compris dans [collected]).
+  double advances = 0;
 
   /// Retenues de garantie des situations (à récupérer en fin de chantier).
   double retentions = 0;

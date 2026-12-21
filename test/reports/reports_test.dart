@@ -224,10 +224,10 @@ void main() {
   });
 
   test('le rapport imprimé se génère (tableaux et Gantt)', () async {
-    final root = Platform.environment['FLUTTER_ROOT'] ??
-        File(Platform.resolvedExecutable).parent.parent.parent.parent.path;
+    // Polices copiées dans le projet : le cache de Flutter n'a pas toujours
+    // Roboto (serveur GitHub qui publie l'appli web).
     pw.Font font(String name) => pw.Font.ttf(
-        File('$root/bin/cache/artifacts/material_fonts/roboto-$name.ttf')
+        File('test/support/fonts/roboto-$name.ttf')
             .readAsBytesSync()
             .buffer
             .asByteData());

@@ -108,9 +108,7 @@ void main() {
       expect(_item(id: 'c').toInsertMap().containsKey('due_at'), isFalse);
     });
 
-    test(
-        'rappels de l’utilisateur : destinataire et émetteur',
-        () {
+    test('rappels de l’utilisateur : destinataire et émetteur', () {
       final later = DateTime(2026, 10, 27, 9);
       final items = [
         _item(id: 'pour-moi', dueAt: later, assignedTo: 'u1', createdBy: 'u2'),
@@ -165,11 +163,11 @@ void main() {
         selectedProjectProvider.overrideWith((ref) async => _a),
       ]);
       addTearDown(container.dispose);
-      final palette = appPalettes[AppPaletteId.blueprintClair]!;
+      final palette = appPalettes[AppPaletteId.clair]!;
       await tester.pumpWidget(UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: ThemeData(extensions: [resolvePaletteColors(palette, 0)]),
+          theme: ThemeData(extensions: [resolvePaletteColors(palette)]),
           home: const Scaffold(body: ProjectWorkspaceToolbar()),
         ),
       ));

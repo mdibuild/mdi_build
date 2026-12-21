@@ -1,3 +1,4 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:mdi_build/shared/presentation/project_module_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -659,10 +660,13 @@ class _PlanningHeroCard extends StatelessWidget {
             spacing: 10,
             runSpacing: 10,
             children: [
-              ElevatedButton.icon(
-                onPressed: onCreateTask,
-                icon: const Icon(Icons.add),
-                label: const Text('Nouvelle t\u00e2che'),
+              ModuleEditGate(
+                module: 'planning',
+                child: ElevatedButton.icon(
+                  onPressed: onCreateTask,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nouvelle t\u00e2che'),
+                ),
               ),
               OutlinedButton.icon(
                 onPressed: onRefresh,

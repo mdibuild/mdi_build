@@ -2,7 +2,9 @@ import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('excel package still produces a valid, round-trippable .xlsx with xml 7 override', () {
+  test(
+      'excel package still produces a valid, round-trippable .xlsx with xml 7 override',
+      () {
     final excel = Excel.createExcel();
 
     final sheet = excel['Sections'];

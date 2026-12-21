@@ -47,7 +47,8 @@ class _TaxRateFormDialogState extends ConsumerState<TaxRateFormDialog> {
     }
 
     final label = labelController.text.trim();
-    final rate = double.tryParse(rateController.text.trim().replaceAll(',', '.'));
+    final rate =
+        double.tryParse(rateController.text.trim().replaceAll(',', '.'));
 
     if (label.isEmpty || rate == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -146,13 +147,15 @@ class _TaxRateFormDialogState extends ConsumerState<TaxRateFormDialog> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: labelController,
-                  decoration: const InputDecoration(labelText: 'Libellé (ex. TVA 20%)'),
+                  decoration:
+                      const InputDecoration(labelText: 'Libellé (ex. TVA 20%)'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: rateController,
                   decoration: const InputDecoration(labelText: 'Taux (%)'),
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
                 ),
                 const SizedBox(height: 4),
                 SwitchListTile(
@@ -167,7 +170,9 @@ class _TaxRateFormDialogState extends ConsumerState<TaxRateFormDialog> {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     OutlinedButton(
-                      onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+                      onPressed: _saving
+                          ? null
+                          : () => Navigator.of(context).pop(false),
                       child: const Text('Annuler'),
                     ),
                     const SizedBox(width: 12),
@@ -180,7 +185,8 @@ class _TaxRateFormDialogState extends ConsumerState<TaxRateFormDialog> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.check),
-                      label: Text(_saving ? 'Enregistrement...' : 'Enregistrer'),
+                      label:
+                          Text(_saving ? 'Enregistrement...' : 'Enregistrer'),
                     ),
                   ],
                 ),

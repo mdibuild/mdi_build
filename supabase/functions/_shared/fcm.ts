@@ -91,52 +91,107 @@ async function getAccessToken(serviceAccount: ServiceAccount): Promise<string> {
 export interface PushMessage {
   title: string;
   body: string;
-  data?: Record<string, string>;
+  data?: Record<string, unknown>;
 }
 
-/// Envoie à un token FCM. Retourne false si le token est invalide/expiré
-/// (l'appelant peut alors le supprimer de device_tokens).
+/// Résultat d'un envoi. Seul 'invalid' autorise à supprimer le token : une
+/// panne passagère ('failed') ne doit pas priver l'appareil de notifications.
+export type SendResult = 'sent' | 'invalid' | 'failed';
+
+// FCM limite la taille d'un message : un texte très long serait refusé.
+const MAX_BODY_LENGTH = 1000;
+
+// Canal Android créé par l'application (importance maximale).
+const ANDROID_CHANNEL_ID = 'mdi_build_channel';
+
+// Nouvelles tentatives en cas de panne passagère (surcharge, réseau).
+const RETRY_DELAYS_MS = [500, 2000];
+
+/// FCM n'accepte que des chaînes dans `data`.
+function stringValues(data: Record<string, unknown>): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (value !== null && value !== undefined) {
+      result[key] = String(value);
+    }
+  }
+  return result;
+}
+
 export async function sendToToken(
   serviceAccount: ServiceAccount,
   token: string,
   message: PushMessage,
-): Promise<boolean> {
-  const accessToken = await getAccessToken(serviceAccount);
-
-  const response = await fetch(
-    `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
+): Promise<SendResult> {
+  const payload = JSON.stringify({
+    message: {
+      token,
+      notification: {
+        title: message.title,
+        body: message.body.slice(0, MAX_BODY_LENGTH),
       },
-      body: JSON.stringify({
-        message: {
-          token,
-          notification: { title: message.title, body: message.body },
-          data: message.data ?? {},
-          webpush: {
-            notification: { icon: '/icons/Icon-192.png' },
-          },
+      data: stringValues(message.data ?? {}),
+      // Priorité haute : le téléphone en veille est réveillé tout de suite.
+      android: {
+        priority: 'HIGH',
+        notification: {
+          channel_id: ANDROID_CHANNEL_ID,
+          notification_priority: 'PRIORITY_MAX',
+          default_sound: true,
+          visibility: 'PUBLIC',
         },
-      }),
+      },
+      apns: {
+        headers: { 'apns-priority': '10' },
+        payload: { aps: { sound: 'default' } },
+      },
+      webpush: {
+        headers: { Urgency: 'high' },
+        notification: { icon: '/icons/Icon-192.png' },
+      },
     },
-  );
+  });
 
-  if (!response.ok) {
-    const text = await response.text();
-    const invalid =
-      response.status === 404 ||
-      text.includes('UNREGISTERED') ||
-      text.includes('INVALID_ARGUMENT');
-    if (!invalid) {
-      console.error(`FCM send failed (${response.status}): ${text}`);
+  for (let attempt = 0; ; attempt++) {
+    let status = 0;
+    let text = '';
+    try {
+      const accessToken = await getAccessToken(serviceAccount);
+      const response = await fetch(
+        `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: payload,
+        },
+      );
+      if (response.ok) {
+        await response.body?.cancel();
+        return 'sent';
+      }
+      status = response.status;
+      text = await response.text();
+    } catch (error) {
+      text = String(error);
     }
-    return false;
-  }
 
-  return true;
+    // Token périmé (appli désinstallée, jeton renouvelé) : définitif.
+    if (status === 404 || text.includes('UNREGISTERED')) {
+      return 'invalid';
+    }
+
+    const transient = status === 0 || status === 429 || status >= 500;
+    if (!transient || attempt >= RETRY_DELAYS_MS.length) {
+      console.error(`FCM send failed (${status}): ${text}`);
+      return 'failed';
+    }
+    await new Promise((resolve) =>
+      setTimeout(resolve, RETRY_DELAYS_MS[attempt])
+    );
+  }
 }
 
 export function loadServiceAccount(): ServiceAccount {

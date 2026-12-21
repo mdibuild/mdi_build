@@ -1,3 +1,4 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:mdi_build/shared/presentation/project_module_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -169,10 +170,13 @@ class _ClientsPageState extends ConsumerState<ClientsPage> {
             ],
           ),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => _openForm(),
-          icon: const Icon(Icons.add),
-          label: const Text('Nouveau client'),
+        floatingActionButton: ModuleEditGate(
+          module: 'contacts',
+          child: FloatingActionButton.extended(
+            onPressed: () => _openForm(),
+            icon: const Icon(Icons.add),
+            label: const Text('Nouveau client'),
+          ),
         ),
         body: AdaptiveHeaderColumn(
           children: [

@@ -1,3 +1,4 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:mdi_build/shared/presentation/project_module_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -260,6 +261,8 @@ class _AchatsPageState extends ConsumerState<AchatsPage> {
       module: 'achats',
       title: 'Achat : ${_statusLabel(status)}',
       body: purchase.title,
+      // Secours : la base prévient déjà l'équipe dès le changement d'étape.
+      data: {'purchaseId': purchase.id},
     );
 
     if (context.mounted) {
@@ -405,10 +408,13 @@ class _AchatsPageState extends ConsumerState<AchatsPage> {
       AppScaffoldTitle(
         title: 'Achats',
         subtitle: 'Achats libres ou reliés au quantitatif et au devis.',
-        action: ElevatedButton.icon(
-          onPressed: () => _openCreateDialog(context),
-          icon: const Icon(Icons.add),
-          label: const Text('Nouvel achat'),
+        action: ModuleEditGate(
+          module: 'achats',
+          child: ElevatedButton.icon(
+            onPressed: () => _openCreateDialog(context),
+            icon: const Icon(Icons.add),
+            label: const Text('Nouvel achat'),
+          ),
         ),
       ),
       const SizedBox(height: 16),

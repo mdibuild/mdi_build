@@ -4,15 +4,19 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/services/battery_exemption_service.dart';
 import '../core/services/firebase_push_service.dart';
 import '../core/services/push_navigation.dart';
-import '../features/chat/presentation/providers/chat_providers.dart';
+import '../features/projects/presentation/providers/project_scope_provider.dart';
 import '../features/projects/presentation/providers/selected_project_provider.dart';
 import '../features/settings/presentation/providers/palette_providers.dart';
 import 'router/app_router.dart';
 import 'theme/app_palette.dart';
 import 'theme/app_theme.dart';
 import '../core/providers/navigation_history.dart';
+
+/// Messages affichés hors de tout écran (droits insuffisants…).
+final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class MdiBuildApp extends ConsumerStatefulWidget {
   const MdiBuildApp({super.key});
@@ -32,6 +36,7 @@ class _MdiBuildAppState extends ConsumerState<MdiBuildApp> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         PushNavigation.attach(_openFromNotification);
+        BatteryExemptionService.askOnce();
       }
     });
   }
@@ -43,20 +48,20 @@ class _MdiBuildAppState extends ConsumerState<MdiBuildApp> {
   }
 
   /// Ouvre le module de la notification ; pour le chat, la bonne
-  /// conversation (générale ou du projet concerné).
+  /// conversation (le projet concerné, ou « Tous les projets » pour un
+  /// message général).
   Future<void> _openFromNotification(Map<String, dynamic> data) async {
     final router = ref.read(appRouterProvider);
     if ((data['type'] ?? '').toString() == 'chat') {
-      final conversation = (data['conversation'] ?? '').toString();
       final projectId = (data['projectId'] ?? '').toString();
-      final chat = ref.read(chatConversationProvider.notifier);
-      if (conversation == 'general') {
-        chat.open(ChatConversation.general);
-      } else if (projectId.isNotEmpty) {
+      final scope = ref.read(projectScopeAllProvider.notifier);
+      if (projectId.isEmpty) {
+        scope.set(true);
+      } else {
         await ref
             .read(selectedProjectIdProvider.notifier)
             .setProjectId(projectId);
-        chat.open(ChatConversation.project);
+        scope.set(false);
       }
     }
     router.go(routeForPushData(data));
@@ -103,16 +108,10 @@ class _MdiBuildAppState extends ConsumerState<MdiBuildApp> {
     }
     final selection = ref.watch(paletteSelectionProvider);
     final palette = appPalettes[selection.paletteId]!;
-    final theme = AppTheme.build(
-      palette,
-      selection.accentIndex,
-      titleColorIndex: selection.titleColorIndex,
-      textColorIndex: selection.textColorIndex,
-      highlightColorIndex: selection.highlightColorIndex,
-      fontId: selection.fontId,
-    );
+    final theme = AppTheme.build(palette);
 
     return MaterialApp.router(
+      scaffoldMessengerKey: rootMessengerKey,
       debugShowCheckedModeBanner: false,
       title: 'MDI Build',
       theme: theme,

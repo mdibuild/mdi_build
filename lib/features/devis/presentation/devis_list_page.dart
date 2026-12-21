@@ -1,3 +1,4 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:mdi_build/shared/presentation/project_module_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,10 +16,14 @@ import '../../projects/presentation/providers/project_scope_provider.dart';
 import '../../projects/presentation/providers/projects_providers.dart';
 
 class DevisListPage extends ConsumerStatefulWidget {
-  const DevisListPage({super.key, this.initialTab = 0});
+  const DevisListPage({super.key, this.initialTab = 0, this.only});
 
   /// 0 = Devis, 1 = Factures.
   final int initialTab;
+
+  /// Onglet du module « Métré & Devis » : 0 = devis seuls, 1 = factures
+  /// seules (sans les onglets propres à cette page).
+  final int? only;
 
   @override
   ConsumerState<DevisListPage> createState() => _DevisListPageState();
@@ -147,7 +152,7 @@ class _DevisListPageState extends ConsumerState<DevisListPage> {
             };
             final quotesAsync = ref.watch(scopedQuotesProvider);
 
-            return TabBarView(children: [
+            final tabs = <Widget>[
               quotesAsync.when(
                 data: (quotes) {
                   final filtered = _filterQuotes(quotes);
@@ -159,10 +164,13 @@ class _DevisListPageState extends ConsumerState<DevisListPage> {
                         subtitle: all
                             ? 'Tous les projets · nouveau devis sur ${project.name}'
                             : 'Projet courant : ${project.name}',
-                        trailing: FilledButton.icon(
-                          onPressed: () => _openQuote(context),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Nouveau devis'),
+                        trailing: ModuleEditGate(
+                          module: 'devis',
+                          child: FilledButton.icon(
+                            onPressed: () => _openQuote(context),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Nouveau devis'),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -261,7 +269,11 @@ class _DevisListPageState extends ConsumerState<DevisListPage> {
                     Center(child: Text('Erreur devis : $error')),
               ),
               InvoicesTab(project: project),
-            ]);
+            ];
+            final only = widget.only;
+            return only == null
+                ? TabBarView(children: tabs)
+                : tabs[only.clamp(0, 1)];
           },
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(child: Text('Erreur projet : $error')),

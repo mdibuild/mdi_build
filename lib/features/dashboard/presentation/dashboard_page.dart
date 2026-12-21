@@ -1,3 +1,4 @@
+import '../../../app/theme/module_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:mdi_build/shared/presentation/project_module_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -159,6 +160,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                   label: 'Projets',
                                   value: '${metrics.projectsCount}',
                                   icon: Icons.apartment_outlined,
+                                  color: ModuleColors.projects,
                                   onTap: () => _showMetricDetail(
                                     context,
                                     title: 'Projets',
@@ -173,6 +175,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                   label: 'Tâches',
                                   value: '${metrics.tasksCount}',
                                   icon: Icons.event_note_outlined,
+                                  color: ModuleColors.planning,
                                   onTap: () => _showMetricDetail(
                                     context,
                                     title: 'Tâches',
@@ -187,6 +190,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                   label: 'Achats',
                                   value: '${metrics.purchasesCount}',
                                   icon: Icons.shopping_cart_outlined,
+                                  color: ModuleColors.achats,
                                   onTap: () => _showMetricDetail(
                                     context,
                                     title: 'Achats',
@@ -201,6 +205,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                   label: 'Rapports',
                                   value: '${metrics.reportsCount}',
                                   icon: Icons.description_outlined,
+                                  color: ModuleColors.reports,
                                   onTap: () => _showMetricDetail(
                                     context,
                                     title: 'Rapports',
@@ -215,6 +220,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                   label: 'Documents',
                                   value: '${metrics.documentsCount}',
                                   icon: Icons.folder_outlined,
+                                  color: ModuleColors.documents,
                                   onTap: () => _showMetricDetail(
                                     context,
                                     title: 'Documents',
@@ -229,6 +235,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                   label: 'Devis',
                                   value: '${metrics.quotesCount}',
                                   icon: Icons.request_quote_outlined,
+                                  color: ModuleColors.devis,
                                   onTap: () => _showMetricDetail(
                                     context,
                                     title: 'Devis',

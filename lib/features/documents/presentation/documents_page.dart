@@ -1,3 +1,4 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:mdi_build/shared/presentation/project_module_scaffold.dart';
 import 'package:flutter/services.dart';
@@ -391,10 +392,13 @@ class _DocumentsHeader extends StatelessWidget {
     return PremiumHeroHeader(
       title: 'Documents projet',
       subtitle: subtitle,
-      trailing: ElevatedButton.icon(
-        onPressed: onCreate,
-        icon: const Icon(Icons.upload_file_outlined),
-        label: Text(isCompact ? 'Nouveau' : 'Nouveau document'),
+      trailing: ModuleEditGate(
+        module: 'documents',
+        child: ElevatedButton.icon(
+          onPressed: onCreate,
+          icon: const Icon(Icons.upload_file_outlined),
+          label: Text(isCompact ? 'Nouveau' : 'Nouveau document'),
+        ),
       ),
     );
   }
@@ -806,34 +810,45 @@ class _DocumentTileState extends State<_DocumentTile> {
                       icon: const Icon(Icons.open_in_new),
                       label: const Text('Ouvrir'),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: widget.onEdit,
-                      icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Modifier'),
+                    ModuleEditGate(
+                      module: 'documents',
+                      child: OutlinedButton.icon(
+                        onPressed: widget.onEdit,
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Modifier'),
+                      ),
                     ),
                     OutlinedButton.icon(
                       onPressed: widget.onCopyLink,
                       icon: const Icon(Icons.link_outlined),
                       label: const Text('Lien'),
                     ),
-                    TextButton.icon(
-                      onPressed: widget.onArchiveToggle,
-                      icon: Icon(
-                        widget.document.isArchived
-                            ? Icons.unarchive_outlined
-                            : Icons.archive_outlined,
-                      ),
-                      label: Text(
-                        widget.document.isArchived ? 'Désarchiver' : 'Archiver',
+                    ModuleEditGate(
+                      module: 'documents',
+                      child: TextButton.icon(
+                        onPressed: widget.onArchiveToggle,
+                        icon: Icon(
+                          widget.document.isArchived
+                              ? Icons.unarchive_outlined
+                              : Icons.archive_outlined,
+                        ),
+                        label: Text(
+                          widget.document.isArchived
+                              ? 'Désarchiver'
+                              : 'Archiver',
+                        ),
                       ),
                     ),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Theme.of(context).colorScheme.error,
+                    ModuleEditGate(
+                      module: 'documents',
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Theme.of(context).colorScheme.error,
+                        ),
+                        onPressed: widget.onDelete,
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Supprimer'),
                       ),
-                      onPressed: widget.onDelete,
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('Supprimer'),
                     ),
                   ],
                 ),

@@ -15,23 +15,6 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   return ChatRepository();
 });
 
-/// Conversation ouverte dans le module chat : chat général de l'entreprise,
-/// ou chat du projet sélectionné. Conservé tant que l'appli est ouverte
-/// (changement d'écran, rotation…).
-enum ChatConversation { general, project }
-
-class ChatConversationNotifier extends Notifier<ChatConversation> {
-  @override
-  ChatConversation build() => ChatConversation.project;
-
-  void open(ChatConversation conversation) => state = conversation;
-}
-
-final chatConversationProvider =
-    NotifierProvider<ChatConversationNotifier, ChatConversation>(
-  ChatConversationNotifier.new,
-);
-
 /// Identifiant du projet sélectionné : le flux ne redémarre que si le
 /// projet change (pas à chaque actualisation des autres modules).
 final _selectedProjectIdForChat = Provider<String?>(
@@ -54,18 +37,6 @@ final currentProjectMessagesProvider =
   yield* ref.read(chatRepositoryProvider).streamProjectMessages(projectId);
 });
 
-/// Messages du chat général (sans projet) de l'entreprise de l'utilisateur.
-final generalChatMessagesProvider =
-    StreamProvider<List<ChatMessage>>((ref) async* {
-  final companyId = ref.watch(_companyIdForChat);
-  if (companyId == null) {
-    yield const <ChatMessage>[];
-    return;
-  }
-
-  yield* ref.read(chatRepositoryProvider).streamGeneralMessages(companyId);
-});
-
 // ---------------------------------------------------------------------------
 // Messages non lus
 // ---------------------------------------------------------------------------
@@ -81,21 +52,9 @@ final companyChatMessagesProvider =
   yield* ref.read(chatRepositoryProvider).streamCompanyMessages(companyId);
 });
 
-/// Vue « Tous les projets » : conversation avec une personne (null = tous
-/// les messages, tous projets et chat général confondus).
-class ChatPeerNotifier extends Notifier<String?> {
-  @override
-  String? build() => null;
-
-  void select(String? peerId) => state = peerId;
-}
-
-final chatPeerProvider =
-    NotifierProvider<ChatPeerNotifier, String?>(ChatPeerNotifier.new);
-
-/// Messages de la vue « Tous les projets », triés : tous ceux qui me sont
-/// visibles, ou ceux échangés avec [peerId] (ses messages de groupe, nos
-/// messages privés dans les deux sens).
+/// Messages triés : tous ceux qui me sont visibles, ou ceux échangés avec
+/// [peerId] (ses messages de groupe, nos messages privés dans les deux
+/// sens).
 List<ChatMessage> messagesForPeer(
   List<ChatMessage> all, {
   required String? myId,
@@ -119,12 +78,12 @@ List<ChatMessage> messagesForPeer(
   return list;
 }
 
-/// Messages « Tous les projets » (filtrés selon la personne choisie).
-final peerChatMessagesProvider = Provider<AsyncValue<List<ChatMessage>>>((ref) {
+/// Vue « Tous les projets » : une seule conversation qui réunit tous les
+/// chantiers et les messages généraux.
+final allChatMessagesProvider = Provider<AsyncValue<List<ChatMessage>>>((ref) {
   final myId = ref.watch(currentProfileProvider.select((p) => p.value?.id));
-  final peerId = ref.watch(chatPeerProvider);
   return ref.watch(companyChatMessagesProvider).whenData(
-        (all) => messagesForPeer(all, myId: myId, peerId: peerId),
+        (all) => messagesForPeer(all, myId: myId, peerId: null),
       );
 });
 

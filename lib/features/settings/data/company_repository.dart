@@ -16,11 +16,8 @@ class CompanyRepository {
   final String _storageBucket;
 
   Future<Company> fetchCompany(String companyId) async {
-    final row = await _client
-        .from('companies')
-        .select()
-        .eq('id', companyId)
-        .single();
+    final row =
+        await _client.from('companies').select().eq('id', companyId).single();
 
     return Company.fromMap(row);
   }

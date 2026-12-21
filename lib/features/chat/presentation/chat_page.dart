@@ -1,3 +1,5 @@
+import '../../../shared/presentation/module_access.dart';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -17,6 +19,7 @@ import '../../../core/models/settings_user_entry.dart';
 import '../../../core/services/firebase_push_service.dart';
 import '../../../shared/presentation/module_filters.dart';
 import '../../../shared/presentation/premium_ui.dart';
+import '../../../shared/presentation/project_workspace_toolbar.dart';
 import '../../projects/presentation/providers/current_profile_provider.dart';
 import '../../projects/presentation/providers/projects_providers.dart';
 import '../../projects/presentation/providers/selected_project_provider.dart';
@@ -129,7 +132,8 @@ class ChatPage extends ConsumerStatefulWidget {
   ConsumerState<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends ConsumerState<ChatPage> {
+class _ChatPageState extends ConsumerState<ChatPage>
+    with WidgetsBindingObserver {
   final TextEditingController _messageController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -141,20 +145,41 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   /// Messages déjà signalés « lus » (pas d'envoi en double).
   final Set<String> _readSent = <String>{};
+  Timer? _readRetry;
   bool _recording = false;
+
+  /// Message vocal enregistré, en attente : réécouter, supprimer ou envoyer.
+  String? _voicePath;
+  Duration _voiceLength = Duration.zero;
+  DateTime? _recordStartedAt;
+  Timer? _recordTicker;
+  final AudioPlayer _voicePreview = AudioPlayer();
+  bool _voicePlaying = false;
+
+  /// Message auquel on répond (glisser la bulle vers la droite).
+  ChatMessage? _replyTo;
   bool _searching = false;
   bool _filtering = false;
   bool _showJumpToBottom = false;
   String _search = '';
   String _contentFilter = 'all';
-  String _authorFilter = 'all';
+
+  /// Filtre « Personne » : `all`, `mine` (mes messages) ou l'identifiant
+  /// d'un collègue (ses messages et nos échanges privés).
+  String _personFilter = 'all';
   String? _recipientId;
   String? _recipientName;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
+    _voicePreview.onPlayerComplete.listen((_) {
+      if (mounted) {
+        setState(() => _voicePlaying = false);
+      }
+    });
     if (!kIsWeb) {
       FirebasePushService.clearModule('chat');
     }
@@ -162,6 +187,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _readRetry?.cancel();
+    _recordTicker?.cancel();
+    _voicePreview.dispose();
     _messageController.dispose();
     _searchController.dispose();
     _scrollController.dispose();
@@ -207,14 +236,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     return KeyEventResult.handled;
   }
 
-  /// Destination de l'envoi selon la conversation ouverte :
-  /// chat général (projectId null) ou projet sélectionné.
+  /// Destination de l'envoi, d'après le seul sélecteur du haut : « Tous les
+  /// projets » = message général (hors projet), sinon le projet choisi.
   Future<({bool ok, String? projectId})> _resolveTarget() async {
-    // « Tous les projets » : les messages partent dans le chat général (ou
-    // en privé à la personne choisie).
-    if (ref.read(projectScopeAllProvider) ||
-        ref.read(chatConversationProvider) == ChatConversation.general) {
-      return (ok: true, projectId: null);
+    if (ref.read(projectScopeAllProvider)) {
+      // Une réponse reste dans la conversation du message d'origine.
+      return (ok: true, projectId: _replyTo?.projectId);
     }
     final project = await ref.read(selectedProjectProvider.future);
     if (project == null) {
@@ -223,41 +250,55 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     return (ok: true, projectId: project.id);
   }
 
-  void _openGeneral() {
-    ref.read(chatConversationProvider.notifier).open(ChatConversation.general);
+  void _showAllProjects() {
+    ref.read(projectScopeAllProvider.notifier).set(true);
     _jumpToBottom();
   }
 
-  Future<void> _openProject(String projectId) async {
-    await ref.read(selectedProjectIdProvider.notifier).setProjectId(projectId);
-    ref.read(chatConversationProvider.notifier).open(ChatConversation.project);
-    _jumpToBottom();
-  }
-
-  /// Destinataire réel : en vue « Tous les projets », la personne de la
-  /// conversation ouverte ; sinon le destinataire choisi (ou tout le monde).
-  ({String? id, String? name}) get _effectiveRecipient {
-    if (ref.read(projectScopeAllProvider)) {
-      final peerId = ref.read(chatPeerProvider);
-      if (peerId != null) {
-        final profile = ref.read(currentProfileProvider).value;
-        final users = profile == null
-            ? const <SettingsUserEntry>[]
-            : ref.read(companyUsersProvider(profile.companyId)).value ??
-                const <SettingsUserEntry>[];
-        final name = users
-            .where((u) => u.id == peerId)
-            .map((u) => u.displayName)
-            .firstOrNull;
-        return (id: peerId, name: name);
-      }
+  List<SettingsUserEntry> _colleagues() {
+    final profile = ref.read(currentProfileProvider).value;
+    if (profile == null) {
+      return const [];
     }
-    return (id: _recipientId, name: _recipientName);
+    return (ref.read(companyUsersProvider(profile.companyId)).value ??
+            const <SettingsUserEntry>[])
+        .where((u) => u.id != profile.id)
+        .toList();
+  }
+
+  /// Le filtre « Personne » désigne un collègue (pas « tous » ni « moi »).
+  String? get _personPeer =>
+      _personFilter == 'all' || _personFilter == 'mine' ? null : _personFilter;
+
+  /// Destinataire réel : la personne choisie pour ce message ; sinon, en
+  /// conversation filtrée sur un collègue, ce collègue ; sinon tout le monde.
+  ({String? id, String? name}) get _effectiveRecipient {
+    if (_recipientId != null) {
+      return (id: _recipientId, name: _recipientName);
+    }
+    // Réponse à un message privé : la réponse reste privée entre nous.
+    final reply = _replyTo;
+    final myId = ref.read(currentProfileProvider).value?.id;
+    if (reply != null && reply.recipientId != null) {
+      final mine = reply.senderId == myId;
+      return (
+        id: mine ? reply.recipientId : reply.senderId,
+        name: mine ? reply.recipientName : _authorOf(reply),
+      );
+    }
+    final peer = _personPeer;
+    if (peer == null) {
+      return (id: null, name: null);
+    }
+    final name = _colleagues()
+        .where((u) => u.id == peer)
+        .map((u) => u.displayName)
+        .firstOrNull;
+    return (id: peer, name: name);
   }
 
   void _refresh() {
     ref.invalidate(currentProjectMessagesProvider);
-    ref.invalidate(generalChatMessagesProvider);
     ref.invalidate(companyChatMessagesProvider);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -278,14 +319,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   bool get _hasMessageFilters =>
       _search.trim().isNotEmpty ||
       _contentFilter != 'all' ||
-      _authorFilter != 'all';
+      _personFilter != 'all';
 
   void _resetMessageFilters() {
     _searchController.clear();
     setState(() {
       _search = '';
       _contentFilter = 'all';
-      _authorFilter = 'all';
+      _personFilter = 'all';
     });
   }
 
@@ -296,11 +337,20 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   List<ChatMessage> _filterMessages(List<ChatMessage> all, String? myId) {
     final query = _search.trim().toLowerCase();
+    final peer = _personPeer;
     return all.where((message) {
       final contentMatch =
           _contentFilter == 'all' || message.messageType == _contentFilter;
-      final authorMatch =
-          _authorFilter == 'all' || (myId != null && message.senderId == myId);
+      final authorMatch = switch (_personFilter) {
+        'all' => true,
+        'mine' => myId != null && message.senderId == myId,
+        // Ses messages à tous ou à moi, et les miens qui lui sont adressés.
+        _ => (message.senderId == peer &&
+                (message.recipientId == null || message.recipientId == myId)) ||
+            (myId != null &&
+                message.senderId == myId &&
+                message.recipientId == peer),
+      };
       final textMatch = query.isEmpty ||
           message.textContent.toLowerCase().contains(query) ||
           message.senderName.toLowerCase().contains(query) ||
@@ -309,7 +359,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     }).toList();
   }
 
-  Widget _buildMessageFilters() {
+  Widget _buildMessageFilters(List<SettingsUserEntry> colleagues) {
     return Material(
       color: Theme.of(context).colorScheme.surface,
       child: SingleChildScrollView(
@@ -339,15 +389,22 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             SizedBox(
               width: 178,
               child: ModuleFilterDropdown<String>(
-                label: 'Auteur',
-                value: _authorFilter,
-                items: const [
-                  DropdownMenuItem(
-                      value: 'all', child: Text('Tous les auteurs')),
-                  DropdownMenuItem(value: 'mine', child: Text('Mes messages')),
+                label: 'Personne',
+                value: _personFilter,
+                items: [
+                  const DropdownMenuItem(
+                      value: 'all', child: Text('Tout le monde')),
+                  const DropdownMenuItem(
+                      value: 'mine', child: Text('Mes messages')),
+                  for (final entry in colleagues)
+                    DropdownMenuItem(
+                      value: entry.id,
+                      child: Text(entry.displayName,
+                          overflow: TextOverflow.ellipsis),
+                    ),
                 ],
                 onChanged: (value) {
-                  if (value != null) setState(() => _authorFilter = value);
+                  if (value != null) setState(() => _personFilter = value);
                 },
               ),
             ),
@@ -387,9 +444,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             text: text,
             recipientId: _effectiveRecipient.id,
             recipientName: _effectiveRecipient.name,
+            replyToId: _replyTo?.id,
           );
 
       _messageController.clear();
+      _replyTo = null;
       _jumpToBottom();
     } catch (error) {
       if (!mounted) {
@@ -457,84 +516,154 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     );
   }
 
-  Future<void> _toggleRecord() async {
-    if (_recording) {
-      final path = await _recorder.stop();
-
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _recording = false;
-      });
-
-      if (path == null) {
-        return;
-      }
-
-      final file = File(path);
-      if (!await file.exists()) {
-        return;
-      }
-
-      final bytes = await file.readAsBytes();
-
-      await _sendAttachment(
-        bytes: bytes,
-        fileName: 'audio_${DateTime.now().millisecondsSinceEpoch}.m4a',
-        mimeType: 'audio/mp4',
-        messageType: 'audio',
-      );
-
-      return;
-    }
-
+  /// Message vocal, comme sur WhatsApp : enregistrer, puis réécouter,
+  /// supprimer ou envoyer.
+  Future<void> _startRecording() async {
     final allowed = await _recorder.hasPermission();
     if (!allowed) {
-      if (!mounted) {
-        return;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Microphone non autorisé.')),
+        );
       }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Microphone non autorisé.')),
-      );
       return;
     }
 
     final tempDir = await getTemporaryDirectory();
     final path =
         '${tempDir.path}/chat_record_${DateTime.now().millisecondsSinceEpoch}.m4a';
-
-    await _recorder.start(
-      const RecordConfig(),
-      path: path,
-    );
-
+    await _recorder.start(const RecordConfig(), path: path);
     if (!mounted) {
       return;
     }
 
+    final startedAt = DateTime.now();
+    _recordStartedAt = startedAt;
+    _recordTicker?.cancel();
+    _recordTicker = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (mounted) {
+        setState(() => _voiceLength = DateTime.now().difference(startedAt));
+      }
+    });
     setState(() {
       _recording = true;
+      _voicePath = null;
+      _voiceLength = Duration.zero;
     });
   }
 
-  Future<void> _sendAttachment({
+  /// Arrête l'enregistrement : le message attend (réécouter, supprimer ou
+  /// envoyer).
+  Future<void> _stopRecording() async {
+    _recordTicker?.cancel();
+    final path = await _recorder.stop();
+    if (!mounted) {
+      return;
+    }
+    final startedAt = _recordStartedAt;
+    setState(() {
+      _recording = false;
+      _voicePath = path;
+      if (startedAt != null) {
+        _voiceLength = DateTime.now().difference(startedAt);
+      }
+    });
+  }
+
+  /// Supprime le message vocal (en cours ou enregistré) sans l'envoyer.
+  Future<void> _discardVoice() async {
+    _recordTicker?.cancel();
+    var path = _voicePath;
+    if (_recording) {
+      path = await _recorder.stop();
+    }
+    await _voicePreview.stop();
+    if (path != null) {
+      try {
+        await File(path).delete();
+      } catch (_) {
+        // Fichier temporaire : sans importance.
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _recording = false;
+      _voicePath = null;
+      _voicePlaying = false;
+      _voiceLength = Duration.zero;
+    });
+  }
+
+  Future<void> _toggleVoicePreview() async {
+    final path = _voicePath;
+    if (path == null) {
+      return;
+    }
+    if (_voicePlaying) {
+      await _voicePreview.pause();
+      if (mounted) {
+        setState(() => _voicePlaying = false);
+      }
+      return;
+    }
+    await _voicePreview.play(DeviceFileSource(path));
+    if (mounted) {
+      setState(() => _voicePlaying = true);
+    }
+  }
+
+  /// Envoie le message vocal (arrête d'abord l'enregistrement en cours). En
+  /// cas d'échec, il reste en attente pour un nouvel essai.
+  Future<void> _sendVoice() async {
+    if (_recording) {
+      await _stopRecording();
+    }
+    final path = _voicePath;
+    if (path == null) {
+      return;
+    }
+    await _voicePreview.stop();
+    final file = File(path);
+    if (!await file.exists()) {
+      await _discardVoice();
+      return;
+    }
+    final sent = await _sendAttachment(
+      bytes: await file.readAsBytes(),
+      fileName: 'audio_${DateTime.now().millisecondsSinceEpoch}.m4a',
+      mimeType: 'audio/mp4',
+      messageType: 'audio',
+      audioDurationMs: _voiceLength.inMilliseconds,
+    );
+    if (sent) {
+      await _discardVoice();
+    }
+  }
+
+  void _startReply(ChatMessage message) {
+    setState(() => _replyTo = message);
+    _composerFocus.requestFocus();
+  }
+
+  /// Envoie une pièce jointe ; renvoie true si elle est partie.
+  Future<bool> _sendAttachment({
     required Uint8List bytes,
     required String fileName,
     required String mimeType,
     required String messageType,
+    int? audioDurationMs,
   }) async {
     if (_sending) {
-      return;
+      return false;
     }
 
     final profile = await ref.read(currentProfileProvider.future);
     final target = await _resolveTarget();
 
     if (profile == null || !target.ok) {
-      return;
+      return false;
     }
 
     setState(() {
@@ -551,18 +680,21 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             bytes: bytes,
             fileName: fileName,
             mimeType: mimeType,
+            audioDurationMs: audioDurationMs,
             recipientId: _effectiveRecipient.id,
             recipientName: _effectiveRecipient.name,
+            replyToId: _replyTo?.id,
           );
+      _replyTo = null;
       _jumpToBottom();
+      return true;
     } catch (error) {
-      if (!mounted) {
-        return;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur pièce jointe : $error')),
+        );
       }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erreur pièce jointe : $error')),
-      );
+      return false;
     } finally {
       if (mounted) {
         setState(() {
@@ -603,27 +735,46 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     return 'application/octet-stream';
   }
 
+  /// Retour dans l'appli : les messages arrivés entre-temps sont lus.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {});
+    }
+  }
+
   /// Accusés de lecture : marque comme lus les messages qui me sont
-  /// adressés dans la conversation affichée (après le rendu).
+  /// adressés dans la conversation affichée (après le rendu), seulement si
+  /// l'appli est à l'écran. En cas d'échec (réseau), nouvel essai.
   void _scheduleMarkRead(List<ChatMessage> messages, String? myId) {
     if (myId == null) {
+      return;
+    }
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle == AppLifecycleState.paused ||
+        lifecycle == AppLifecycleState.hidden ||
+        lifecycle == AppLifecycleState.detached) {
       return;
     }
     final ids = toMarkRead(messages, myId).where(_readSent.add).toList();
     if (ids.isEmpty) {
       return;
     }
-    final privateIds = [
-      for (final m in messages)
-        if (ids.contains(m.id) && m.recipientId == myId) m.id,
-    ];
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _readSent.removeAll(ids);
+        return;
+      }
       try {
-        await ref
-            .read(chatRepositoryProvider)
-            .markReadMany(ids, privateIds: privateIds);
+        await ref.read(chatRepositoryProvider).markReadMany(ids);
       } catch (_) {
         _readSent.removeAll(ids);
+        _readRetry?.cancel();
+        _readRetry = Timer(const Duration(seconds: 5), () {
+          if (mounted) {
+            setState(() {});
+          }
+        });
       }
     });
   }
@@ -644,115 +795,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         ref.read(chatReadStateProvider.notifier).markSeen(key, latest);
       }
     });
-  }
-
-  Future<void> _openConversationPicker() async {
-    final conversation = ref.read(chatConversationProvider);
-    final selectedId = ref.read(selectedProjectProvider).value?.id;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return Consumer(
-          builder: (context, ref, _) {
-            final projectsAsync = ref.watch(projectsProvider);
-            final unread = ref.watch(chatUnreadByConversationProvider);
-            final theme = Theme.of(context);
-
-            return SafeArea(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                      child: Text(
-                        'Conversations',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    Flexible(
-                      child: ListView(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.only(bottom: 12),
-                        children: [
-                          _ConversationTile(
-                            icon: Icons.groups_rounded,
-                            title: 'Chat général',
-                            subtitle: "Toute l'équipe · hors projet",
-                            unread: unread['general'] ?? 0,
-                            selected: conversation == ChatConversation.general,
-                            onTap: () {
-                              Navigator.of(sheetContext).pop();
-                              _openGeneral();
-                            },
-                          ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 6),
-                            child: Divider(),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-                            child: Text(
-                              'Projets',
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: theme.textTheme.bodySmall?.color,
-                              ),
-                            ),
-                          ),
-                          ...projectsAsync.when(
-                            data: (projects) => projects.isEmpty
-                                ? const [
-                                    ListTile(
-                                      title: Text('Aucun projet'),
-                                      subtitle: Text(
-                                        'Créez un projet dans le module Projets.',
-                                      ),
-                                    ),
-                                  ]
-                                : [
-                                    for (final project in projects)
-                                      _ConversationTile(
-                                        icon: Icons.apartment_rounded,
-                                        title: project.name,
-                                        subtitle: 'Conversation du projet',
-                                        unread: unread[project.id] ?? 0,
-                                        selected: conversation ==
-                                                ChatConversation.project &&
-                                            project.id == selectedId,
-                                        onTap: () {
-                                          Navigator.of(sheetContext).pop();
-                                          _openProject(project.id);
-                                        },
-                                      ),
-                                  ],
-                            loading: () => const [
-                              Padding(
-                                padding: EdgeInsets.all(20),
-                                child:
-                                    Center(child: CircularProgressIndicator()),
-                              ),
-                            ],
-                            error: (_, __) => const [
-                              ListTile(title: Text('Projets indisponibles')),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
   }
 
   Future<void> _pickRecipient(List<SettingsUserEntry> recipients) async {
@@ -873,18 +915,18 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   @override
   Widget build(BuildContext context) {
     final wa = _WaColors.of(context);
-    final conversation = ref.watch(chatConversationProvider);
     final projectAsync = ref.watch(selectedProjectProvider);
     final project = projectAsync.value;
+    // Un seul choix, celui du haut : « Tous les projets » réunit toutes les
+    // conversations (chantiers et messages généraux), un projet ouvre la
+    // sienne.
     final scopeAll = ref.watch(projectScopeAllProvider);
-    final isGeneral = scopeAll || conversation == ChatConversation.general;
-    final noProject =
-        !scopeAll && !isGeneral && projectAsync.hasValue && project == null;
+    final noProject = !scopeAll && projectAsync.hasValue && project == null;
+    // Les notifications des autres projets restent affichées.
+    FirebasePushService.visibleChatProject = scopeAll ? null : project?.id;
     final messagesAsync = scopeAll
-        ? ref.watch(peerChatMessagesProvider)
-        : isGeneral
-            ? ref.watch(generalChatMessagesProvider)
-            : ref.watch(currentProjectMessagesProvider);
+        ? ref.watch(allChatMessagesProvider)
+        : ref.watch(currentProjectMessagesProvider);
     final projectNames = scopeAll
         ? <String, String>{
             for (final p in ref.watch(projectsProvider).value ?? const [])
@@ -897,45 +939,34 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         : (ref.watch(companyUsersProvider(profile.companyId)).value ?? const [])
             .where((entry) => entry.id != profile.id)
             .toList();
-    // Assez de hauteur pour afficher les onglets Général / Projet ? (sinon,
-    // en paysage sur téléphone, on bascule via le titre de la conversation).
     final availableHeight = MediaQuery.sizeOf(context).height -
         MediaQuery.viewInsetsOf(context).bottom;
     final shortViewport = availableHeight < 300;
-    final roomy =
-        MediaQuery.sizeOf(context).height >= 520 && availableHeight >= 400;
     final unread = ref.watch(chatUnreadByConversationProvider);
-    final conversationKey = chatConversationKey(isGeneral ? null : project?.id);
-    final projectUnread = unread.entries
-        .where((e) => e.key != 'general')
-        .fold<int>(0, (sum, e) => sum + e.value);
+    final conversationKey = chatConversationKey(project?.id);
+    // Non-lus affichés dans la liste des projets du haut.
+    final badges = <String, int>{
+      ProjectWorkspaceToolbar.allProjectsKey:
+          unread.values.fold<int>(0, (sum, n) => sum + n),
+      for (final e in unread.entries)
+        if (e.key != 'general') e.key: e.value,
+    };
 
     return ProjectModuleScaffold(
       backgroundColor: wa.wallpaper,
+      projectBadges: badges,
       appBar: _buildAppBar(
         context,
-        isGeneral: isGeneral,
+        scopeAll: scopeAll,
         projectName: project?.name,
-        roomy: roomy,
         shortViewport: shortViewport,
-        generalUnread: unread['general'] ?? 0,
-        projectUnread: projectUnread,
       ),
       body: Column(
         children: [
-          if (scopeAll)
-            _PeerBar(
-              people: recipients,
-              myId: profile?.id,
-              onSelect: (peerId) {
-                ref.read(chatPeerProvider.notifier).select(peerId);
-                _jumpToBottom();
-              },
-            ),
           if (!noProject &&
               _filtering &&
               MediaQuery.viewInsetsOf(context).bottom == 0)
-            _buildMessageFilters(),
+            _buildMessageFilters(recipients),
           if (!noProject && _hasMessageFilters && !shortViewport)
             Material(
               color: Theme.of(context).colorScheme.surface,
@@ -966,22 +997,26 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             ),
           Expanded(
             child: noProject
-                ? _NoProjectPanel(
-                    onOpenGeneral: _openGeneral,
-                    onChooseProject: _openConversationPicker,
-                  )
+                ? _NoProjectPanel(onShowAll: _showAllProjects)
                 : _buildMessages(
                     wa,
                     messagesAsync,
                     myId: profile?.id,
-                    isGeneral: isGeneral,
+                    scopeAll: scopeAll,
                     projectName: project?.name,
                     conversationKey: conversationKey,
-                    otherMembers: recipients.length,
+                    members: {
+                      for (final entry in recipients)
+                        entry.id: entry.displayName,
+                    },
                     projectNames: scopeAll ? projectNames : null,
                   ),
           ),
-          if (!noProject) _buildComposer(wa, recipients),
+          if (!noProject)
+            ModuleEditGate(
+              module: 'chat',
+              child: _buildComposer(wa, recipients),
+            ),
         ],
       ),
     );
@@ -989,16 +1024,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   PreferredSizeWidget _buildAppBar(
     BuildContext context, {
-    required bool isGeneral,
+    required bool scopeAll,
     required String? projectName,
-    required bool roomy,
     required bool shortViewport,
-    required int generalUnread,
-    required int projectUnread,
   }) {
     final theme = Theme.of(context);
     final onBar = theme.appBarTheme.foregroundColor ?? Colors.white;
-    final barColor = theme.appBarTheme.backgroundColor ?? theme.primaryColor;
 
     if (_searching) {
       return AppBar(
@@ -1050,74 +1081,57 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       );
     }
 
-    final scopeAll = ref.watch(projectScopeAllProvider);
-    final title = scopeAll
-        ? 'Tous les projets'
-        : isGeneral
-            ? 'Chat général'
-            : (projectName ?? 'Chat projet');
+    final title =
+        scopeAll ? 'Tous les projets' : (projectName ?? 'Chat projet');
     final subtitle = scopeAll
-        ? 'Messages regroupés par personne'
-        : isGeneral
-            ? "Toute l'équipe · hors projet"
-            : 'Conversation du projet';
+        ? 'Tous les chantiers et messages généraux'
+        : 'Conversation du projet';
 
     return AppBar(
       toolbarHeight: shortViewport ? 44 : null,
       titleSpacing: 8,
-      title: Semantics(
-        button: true,
-        label: 'Changer de conversation',
-        child: InkWell(
-          onTap: _openConversationPicker,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            child: Row(
+      title: Row(
+        children: [
+          CircleAvatar(
+            radius: 19,
+            backgroundColor: onBar.withValues(alpha: 0.18),
+            child: Icon(
+              scopeAll ? Icons.groups_rounded : Icons.apartment_rounded,
+              color: onBar,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                CircleAvatar(
-                  radius: 19,
-                  backgroundColor: onBar.withValues(alpha: 0.18),
-                  child: Icon(
-                    isGeneral ? Icons.groups_rounded : Icons.apartment_rounded,
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
                     color: onBar,
-                    size: 22,
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: onBar,
-                        ),
-                      ),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          color: onBar.withValues(alpha: 0.82),
-                        ),
-                      ),
-                    ],
+                if (!shortViewport)
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: onBar.withValues(alpha: 0.82),
+                    ),
                   ),
-                ),
-                Icon(Icons.expand_more, color: onBar.withValues(alpha: 0.9)),
               ],
             ),
           ),
-        ),
+        ],
       ),
       actions: [
         if (_hasMessageFilters && shortViewport)
@@ -1128,7 +1142,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           ),
         IconButton(
           icon: Icon(
-              _filtering || _contentFilter != 'all' || _authorFilter != 'all'
+              _filtering || _contentFilter != 'all' || _personFilter != 'all'
                   ? Icons.filter_alt
                   : Icons.filter_alt_outlined),
           tooltip: 'Filtres des messages',
@@ -1145,52 +1159,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           onPressed: _refresh,
         ),
       ],
-      bottom: roomy
-          ? PreferredSize(
-              preferredSize: const Size.fromHeight(50),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _ConversationPill(
-                        icon: Icons.groups_rounded,
-                        label: 'Général',
-                        badge: isGeneral ? 0 : generalUnread,
-                        selected: isGeneral,
-                        onBar: onBar,
-                        barColor: barColor,
-                        onTap: _openGeneral,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _ConversationPill(
-                        icon: Icons.apartment_rounded,
-                        label: projectName == null
-                            ? 'Projet'
-                            : 'Projet · $projectName',
-                        badge: isGeneral ? projectUnread : 0,
-                        selected: !isGeneral,
-                        onBar: onBar,
-                        barColor: barColor,
-                        onTap: () {
-                          if (isGeneral) {
-                            ref
-                                .read(chatConversationProvider.notifier)
-                                .open(ChatConversation.project);
-                            _jumpToBottom();
-                          } else {
-                            _openConversationPicker();
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : null,
     );
   }
 
@@ -1198,10 +1166,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     _WaColors wa,
     AsyncValue<List<ChatMessage>> messagesAsync, {
     required String? myId,
-    required bool isGeneral,
+    required bool scopeAll,
     required String? projectName,
     required String conversationKey,
-    int otherMembers = 0,
+    Map<String, String> members = const {},
     Map<String, String>? projectNames,
   }) {
     return messagesAsync.when(
@@ -1221,6 +1189,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         }
 
         final messages = _filterMessages(all, myId);
+        final byId = {for (final m in all) m.id: m};
 
         if (messages.isEmpty) {
           return _ChatNotice(
@@ -1228,10 +1197,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             icon: _hasMessageFilters ? Icons.search_off : Icons.forum_outlined,
             text: _hasMessageFilters
                 ? 'Aucun message ne correspond aux filtres de cette conversation.'
-                : isGeneral
-                    ? "Chat général de l'équipe.\nLes messages envoyés ici sont "
-                        'visibles par toute l’entreprise et ne sont rattachés '
-                        'à aucun projet.'
+                : scopeAll
+                    ? 'Aucun message pour l’instant.\nUn message écrit ici est '
+                        'visible par toute l’équipe et n’est rattaché à aucun '
+                        'projet.'
                     : 'Aucun message pour ${projectName ?? 'ce projet'}.\n'
                         'Écrivez le premier message de la conversation.',
           );
@@ -1269,7 +1238,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         _MessageBubble(
                           key: ValueKey(message.id),
                           message: message,
-                          otherMembers: otherMembers,
+                          quoted: message.replyToId == null
+                              ? null
+                              : byId[message.replyToId],
+                          onReply: _startReply,
+                          members: members,
                           contextLabel: projectNames == null
                               ? null
                               : message.projectId == null
@@ -1319,6 +1292,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   }
 
   Widget _buildComposer(_WaColors wa, List<SettingsUserEntry> recipients) {
+    final privateTo = _effectiveRecipient;
     return SafeArea(
       top: false,
       child: Padding(
@@ -1327,7 +1301,13 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_recipientId != null)
+            if (_replyTo != null)
+              _ReplyBanner(
+                wa: wa,
+                message: _replyTo!,
+                onClose: () => setState(() => _replyTo = null),
+              ),
+            if (privateTo.id != null)
               Container(
                 margin: const EdgeInsets.only(bottom: 6),
                 padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
@@ -1342,7 +1322,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Message privé à ${_recipientName ?? 'Utilisateur'}',
+                        'Message privé à ${privateTo.name ?? 'Utilisateur'}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1357,234 +1337,190 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       onPressed: () => setState(() {
                         _recipientId = null;
                         _recipientName = null;
+                        // Conversation filtrée sur ce collègue : on revient
+                        // à toute l'équipe.
+                        if (_personPeer != null) {
+                          _personFilter = 'all';
+                        }
                       }),
                     ),
                   ],
                 ),
               ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    decoration: BoxDecoration(
-                      color: wa.composer,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x1A000000),
-                          blurRadius: 1.5,
-                          offset: Offset(0, 1),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        IconButton(
-                          tooltip: 'Message privé',
-                          icon: Icon(
-                            _recipientId == null
-                                ? Icons.person_add_alt_1_outlined
-                                : Icons.lock_person,
-                            color: _recipientId == null ? wa.meta : wa.accent,
+            if (_recording || _voicePath != null)
+              _buildVoiceBar(wa)
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      decoration: BoxDecoration(
+                        color: wa.composer,
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x1A000000),
+                            blurRadius: 1.5,
+                            offset: Offset(0, 1),
                           ),
-                          onPressed: _sending || recipients.isEmpty
-                              ? null
-                              : () => _pickRecipient(recipients),
-                        ),
-                        Expanded(
-                          child: TextField(
-                            controller: _messageController,
-                            focusNode: _composerFocus,
-                            enabled: !_recording,
-                            minLines: 1,
-                            maxLines: 5,
-                            keyboardType: TextInputType.multiline,
-                            textCapitalization: TextCapitalization.sentences,
-                            cursorColor: wa.accent,
-                            style: TextStyle(color: wa.text, fontSize: 16),
-                            decoration: InputDecoration(
-                              hintText: _recording
-                                  ? 'Enregistrement audio…'
-                                  : 'Message',
-                              hintStyle: TextStyle(color: wa.meta),
-                              filled: false,
-                              isDense: true,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              disabledBorder: InputBorder.none,
-                              contentPadding:
-                                  const EdgeInsets.symmetric(vertical: 13),
+                        ],
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          IconButton(
+                            tooltip: 'Message privé',
+                            icon: Icon(
+                              privateTo.id == null
+                                  ? Icons.person_add_alt_1_outlined
+                                  : Icons.lock_person,
+                              color: privateTo.id == null ? wa.meta : wa.accent,
+                            ),
+                            onPressed: _sending || recipients.isEmpty
+                                ? null
+                                : () => _pickRecipient(recipients),
+                          ),
+                          Expanded(
+                            child: TextField(
+                              controller: _messageController,
+                              focusNode: _composerFocus,
+                              enabled: !_recording,
+                              minLines: 1,
+                              maxLines: 5,
+                              keyboardType: TextInputType.multiline,
+                              textCapitalization: TextCapitalization.sentences,
+                              cursorColor: wa.accent,
+                              style: TextStyle(color: wa.text, fontSize: 16),
+                              decoration: InputDecoration(
+                                hintText: _recording
+                                    ? 'Enregistrement audio…'
+                                    : 'Message',
+                                hintStyle: TextStyle(color: wa.meta),
+                                filled: false,
+                                isDense: true,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                contentPadding:
+                                    const EdgeInsets.symmetric(vertical: 13),
+                              ),
                             ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Joindre un fichier',
-                          icon: Transform.rotate(
-                            angle: -0.7,
-                            child: Icon(Icons.attach_file, color: wa.meta),
+                          IconButton(
+                            tooltip: 'Joindre un fichier',
+                            icon: Transform.rotate(
+                              angle: -0.7,
+                              child: Icon(Icons.attach_file, color: wa.meta),
+                            ),
+                            onPressed:
+                                _sending || _recording ? null : _openAttachMenu,
                           ),
-                          onPressed:
-                              _sending || _recording ? null : _openAttachMenu,
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: _messageController,
-                  builder: (context, value, _) {
-                    final hasText = value.text.trim().isNotEmpty;
-                    final IconData icon;
-                    final String tooltip;
-                    if (_recording) {
-                      icon = Icons.stop_rounded;
-                      tooltip = "Arrêter et envoyer l'audio";
-                    } else if (hasText) {
-                      icon = Icons.send_rounded;
-                      tooltip = 'Envoyer';
-                    } else {
-                      icon = Icons.mic_rounded;
-                      tooltip = 'Message vocal';
-                    }
-
-                    return _RoundActionButton(
-                      color: _recording ? const Color(0xFFE53935) : wa.accent,
-                      icon: icon,
-                      tooltip: tooltip,
-                      busy: _sending,
-                      onPressed: _sending
-                          ? null
-                          : (hasText && !_recording
-                              ? _sendText
-                              : _toggleRecord),
-                    );
-                  },
-                ),
-              ],
-            ),
+                  const SizedBox(width: 6),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _messageController,
+                    builder: (context, value, _) {
+                      final hasText = value.text.trim().isNotEmpty;
+                      return _RoundActionButton(
+                        color: wa.accent,
+                        icon: hasText ? Icons.send_rounded : Icons.mic_rounded,
+                        tooltip: hasText ? 'Envoyer' : 'Message vocal',
+                        busy: _sending,
+                        onPressed: _sending
+                            ? null
+                            : (hasText ? _sendText : _startRecording),
+                      );
+                    },
+                  ),
+                ],
+              ),
           ],
         ),
       ),
     );
   }
-}
 
-class _ConversationPill extends StatelessWidget {
-  const _ConversationPill({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onBar,
-    required this.barColor,
-    required this.onTap,
-    this.badge = 0,
-  });
-
-  final IconData icon;
-  final String label;
-  final int badge;
-  final bool selected;
-  final Color onBar;
-  final Color barColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = selected ? barColor : onBar;
-
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? onBar : onBar.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+  /// Message vocal : enregistrement en cours ou réécoute avant envoi.
+  Widget _buildVoiceBar(_WaColors wa) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    final length =
+        '${_voiceLength.inMinutes}:${two(_voiceLength.inSeconds % 60)}';
+    const red = Color(0xFFE53935);
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            decoration: BoxDecoration(
+              color: wa.composer,
+              borderRadius: BorderRadius.circular(24),
+            ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 17, color: fg),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
+                IconButton(
+                  tooltip: 'Supprimer le message vocal',
+                  icon: const Icon(Icons.delete_outline, color: red),
+                  onPressed: _sending ? null : _discardVoice,
+                ),
+                if (_recording) ...[
+                  const Icon(Icons.fiber_manual_record, color: red, size: 14),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Enregistrement… $length',
+                      style: TextStyle(color: wa.text, fontSize: 15),
                     ),
                   ),
-                ),
-                if (badge > 0) ...[
-                  const SizedBox(width: 6),
-                  UnreadBubble(count: badge),
+                  IconButton(
+                    tooltip: 'Arrêter pour réécouter',
+                    icon: Icon(Icons.stop_circle_outlined, color: wa.accent),
+                    onPressed: _stopRecording,
+                  ),
+                ] else ...[
+                  IconButton(
+                    tooltip: _voicePlaying ? 'Pause' : 'Réécouter',
+                    icon: Icon(
+                      _voicePlaying
+                          ? Icons.pause_circle_filled
+                          : Icons.play_circle_fill,
+                      color: wa.accent,
+                    ),
+                    onPressed: _toggleVoicePreview,
+                  ),
+                  Expanded(
+                    child: Text(
+                      'Message vocal · $length',
+                      style: TextStyle(color: wa.text, fontSize: 15),
+                    ),
+                  ),
                 ],
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ConversationTile extends StatelessWidget {
-  const _ConversationTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-    this.unread = 0,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final int unread;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return ListTile(
-      selected: selected,
-      leading: CircleAvatar(
-        backgroundColor: scheme.primaryContainer,
-        child: Icon(icon, color: scheme.primary),
-      ),
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(subtitle),
-      trailing: unread > 0
-          ? UnreadBubble(count: unread)
-          : selected
-              ? Icon(Icons.check_circle, color: scheme.primary)
-              : null,
-      onTap: onTap,
+        const SizedBox(width: 6),
+        _RoundActionButton(
+          color: wa.accent,
+          icon: Icons.send_rounded,
+          tooltip: 'Envoyer le message vocal',
+          busy: _sending,
+          onPressed: _sending ? null : _sendVoice,
+        ),
+      ],
     );
   }
 }
 
 class _NoProjectPanel extends StatelessWidget {
-  const _NoProjectPanel({
-    required this.onOpenGeneral,
-    required this.onChooseProject,
-  });
+  const _NoProjectPanel({required this.onShowAll});
 
-  final VoidCallback onOpenGeneral;
-  final VoidCallback onChooseProject;
+  final VoidCallback onShowAll;
 
   @override
   Widget build(BuildContext context) {
@@ -1615,21 +1551,15 @@ class _NoProjectPanel extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    "Choisissez un projet pour ouvrir sa conversation, ou "
-                    "utilisez le chat général de l'équipe.",
+                    'Choisissez un projet dans la liste en haut pour ouvrir '
+                    'sa conversation, ou affichez tous les projets.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
                   FilledButton.icon(
-                    onPressed: onOpenGeneral,
+                    onPressed: onShowAll,
                     icon: const Icon(Icons.groups_rounded),
-                    label: const Text('Ouvrir le chat général'),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: onChooseProject,
-                    icon: const Icon(Icons.apartment_rounded),
-                    label: const Text('Choisir un projet'),
+                    label: const Text('Voir tous les projets'),
                   ),
                 ],
               ),
@@ -1821,14 +1751,21 @@ class _MessageBubble extends ConsumerWidget {
     required this.showAuthor,
     required this.maxWidth,
     required this.wa,
-    this.otherMembers = 0,
+    this.members = const {},
     this.contextLabel,
+    this.quoted,
+    this.onReply,
   });
 
   final ChatMessage message;
 
+  /// Message cité (réponse) ; null s'il n'est plus disponible.
+  final ChatMessage? quoted;
+  final ValueChanged<ChatMessage>? onReply;
+
   /// Membres de l'entreprise autres que moi (accusés des messages de groupe).
-  final int otherMembers;
+  /// Autres personnes de l'entreprise (identifiant → nom).
+  final Map<String, String> members;
 
   /// Chantier du message (vue « Tous les projets »).
   final String? contextLabel;
@@ -1920,37 +1857,141 @@ class _MessageBubble extends ConsumerWidget {
     }
   }
 
-  /// Appui long (ou clic droit) sur un de ses messages : modifier/supprimer.
+  Future<void> _react(
+    BuildContext context,
+    WidgetRef ref,
+    String? emoji,
+  ) async {
+    try {
+      await ref.read(chatRepositoryProvider).react(message.id, emoji);
+    } catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$error'.contains('chat_react')
+            ? 'Réactions pas encore activées : passez le script SQL '
+                '2026_chat_reponses_reactions.sql.'
+            : 'Réaction impossible : $error'),
+      ));
+    }
+  }
+
+  /// Appui long (ou clic droit) : réagir, répondre, copier ; pour mes
+  /// messages, aussi « lu par », modifier et supprimer.
   void _showActions(BuildContext context, WidgetRef ref) {
-    if (!isMine || message.id.isEmpty) {
+    if (message.id.isEmpty) {
       return;
     }
     final error = Theme.of(context).colorScheme.error;
+    final readerNames = [
+      for (final id in groupReaders(message)) members[id] ?? 'Utilisateur',
+    ];
+    final mine = myId == null ? null : message.reactions[myId];
+    final reactionNames = [
+      for (final e in message.reactions.entries)
+        '${e.key == myId ? 'Vous' : members[e.key] ?? 'Utilisateur'} ${e.value}',
+    ];
 
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (message.isText)
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Modifier'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _edit(context, ref);
-                },
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 6,
+                  children: [
+                    for (final emoji in _quickReactions)
+                      Semantics(
+                        button: true,
+                        selected: emoji == mine,
+                        label: 'Réagir $emoji',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(24),
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            _react(context, ref, emoji == mine ? null : emoji);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: emoji == mine
+                                  ? wa.accent.withValues(alpha: 0.22)
+                                  : null,
+                            ),
+                            child: Text(emoji,
+                                style: const TextStyle(fontSize: 26)),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ListTile(
-              leading: Icon(Icons.delete_outline, color: error),
-              title: Text('Supprimer', style: TextStyle(color: error)),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _delete(context, ref);
-              },
-            ),
-          ],
+              if (reactionNames.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.emoji_emotions_outlined),
+                  title: Text(reactionNames.join(' · ')),
+                  subtitle: mine == null
+                      ? null
+                      : const Text('Touchez votre emoji pour le retirer'),
+                ),
+              if (onReply != null)
+                ListTile(
+                  leading: const Icon(Icons.reply),
+                  title: const Text('Répondre'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    onReply!(message);
+                  },
+                ),
+              if (message.isText)
+                ListTile(
+                  leading: const Icon(Icons.copy_outlined),
+                  title: const Text('Copier le texte'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    Clipboard.setData(ClipboardData(text: message.textContent));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Texte copié'),
+                        duration: Duration(seconds: 1),
+                      ),
+                    );
+                  },
+                ),
+              if (isMine && message.recipientId == null)
+                ListTile(
+                  leading: Icon(Icons.done_all, color: wa.readTick),
+                  title: Text(readerNames.isEmpty
+                      ? 'Pas encore lu'
+                      : 'Lu par : ${readerNames.join(', ')}'),
+                ),
+              if (isMine && message.isText)
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('Modifier'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _edit(context, ref);
+                  },
+                ),
+              if (isMine)
+                ListTile(
+                  leading: Icon(Icons.delete_outline, color: error),
+                  title: Text('Supprimer', style: TextStyle(color: error)),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _delete(context, ref);
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1963,9 +2004,17 @@ class _MessageBubble extends ConsumerWidget {
     // Accusés sur tous mes messages (texte, photo, audio, fichier ; groupe
     // ou privé) : ✓ envoyé, ✓✓ reçu, ✓✓ bleu lu.
     final showReceipt = isMine;
-    final receipt = receiptFor(message, otherMembers: otherMembers);
-    final metaWidth =
-        38.0 + (message.isEdited ? 52 : 0) + (showReceipt ? 20 : 0);
+    final receipt = receiptFor(message);
+    // Message de groupe lu par une partie de l'équipe : « 1/2 ».
+    final readers = groupReaders(message).length;
+    final partialRead = showReceipt &&
+        message.recipientId == null &&
+        readers > 0 &&
+        readers < members.length;
+    final metaWidth = 38.0 +
+        (message.isEdited ? 52 : 0) +
+        (showReceipt ? 20 : 0) +
+        (partialRead ? 26 : 0);
 
     final meta = Row(
       mainAxisSize: MainAxisSize.min,
@@ -1990,6 +2039,11 @@ class _MessageBubble extends ConsumerWidget {
             size: 16,
             color: receipt == ReceiptState.read ? wa.readTick : metaColor,
           ),
+          if (partialRead)
+            Text(
+              ' $readers/${members.length}',
+              style: TextStyle(fontSize: 11, color: wa.readTick),
+            ),
         ],
       ],
     );
@@ -2141,6 +2195,8 @@ class _MessageBubble extends ConsumerWidget {
                     ],
                   ),
                 ),
+              if (message.replyToId != null)
+                _QuotedMessage(wa: wa, quoted: quoted, isMine: isMine),
               content,
             ],
           ),
@@ -2148,9 +2204,13 @@ class _MessageBubble extends ConsumerWidget {
       ),
     );
 
-    return Padding(
+    final reacted = message.reactions.values.toList();
+    final reactionSummary = <String>{...reacted}.take(3).join();
+
+    final row = Padding(
       padding: EdgeInsets.only(
         top: firstOfGroup ? 6 : 2,
+        bottom: reacted.isEmpty ? 0 : 16,
         left: isMine ? 48 : 8,
         right: isMine ? 8 : 48,
       ),
@@ -2163,6 +2223,30 @@ class _MessageBubble extends ConsumerWidget {
             clipBehavior: Clip.none,
             children: [
               bubble,
+              if (reacted.isNotEmpty)
+                Positioned(
+                  bottom: -16,
+                  right: isMine ? 10 : null,
+                  left: isMine ? null : 10,
+                  child: GestureDetector(
+                    onTap: () => _showActions(context, ref),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: wa.pill,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: wa.wallpaper, width: 1.5),
+                      ),
+                      child: Text(
+                        reacted.length > 1
+                            ? '$reactionSummary ${reacted.length}'
+                            : reactionSummary,
+                        style: TextStyle(fontSize: 13, color: wa.meta),
+                      ),
+                    ),
+                  ),
+                ),
               if (firstOfGroup)
                 Positioned(
                   top: 0,
@@ -2179,6 +2263,217 @@ class _MessageBubble extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+
+    if (onReply == null || message.id.isEmpty) {
+      return row;
+    }
+    return _SwipeToReply(
+      iconColor: wa.meta,
+      onReply: () => onReply!(message),
+      child: row,
+    );
+  }
+}
+
+/// Réactions proposées à l'appui long.
+const _quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+/// Auteur d'un message, sans son rôle.
+String _authorOf(ChatMessage message) => message.senderName.split(' · ').first;
+
+/// Aperçu d'un message sur une ligne (citation, réponse en cours).
+String _messageSnippet(ChatMessage message) => switch (message.messageType) {
+      'image' => '📷 Photo',
+      'audio' => '🎤 Message vocal',
+      'file' => '📄 ${message.fileName ?? 'Document'}',
+      _ => message.textContent,
+    };
+
+/// Message cité en haut d'une réponse.
+class _QuotedMessage extends StatelessWidget {
+  const _QuotedMessage({
+    required this.wa,
+    required this.quoted,
+    required this.isMine,
+  });
+
+  final _WaColors wa;
+  final ChatMessage? quoted;
+  final bool isMine;
+
+  @override
+  Widget build(BuildContext context) {
+    final message = quoted;
+    final accent = message == null ? wa.meta : wa.authorColor(message.senderId);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: wa.isDark ? 0.18 : 0.06),
+        borderRadius: BorderRadius.circular(6),
+        border: Border(left: BorderSide(color: accent, width: 3)),
+      ),
+      child: message == null
+          ? Text(
+              'Message d’origine indisponible',
+              style: TextStyle(
+                fontSize: 13,
+                fontStyle: FontStyle.italic,
+                color: wa.meta,
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _authorOf(message),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                  ),
+                ),
+                Text(
+                  _messageSnippet(message),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13.5, color: wa.meta),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Réponse en cours, au-dessus du champ de saisie.
+class _ReplyBanner extends StatelessWidget {
+  const _ReplyBanner({
+    required this.wa,
+    required this.message,
+    required this.onClose,
+  });
+
+  final _WaColors wa;
+  final ChatMessage message;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = wa.authorColor(message.senderId);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      decoration: BoxDecoration(
+        color: wa.composer,
+        borderRadius: BorderRadius.circular(12),
+        border: Border(left: BorderSide(color: accent, width: 4)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.reply, size: 18, color: accent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Réponse à ${_authorOf(message)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: accent, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  _messageSnippet(message),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: wa.meta),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Annuler la réponse',
+            icon: Icon(Icons.close, size: 20, color: wa.meta),
+            onPressed: onClose,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Glisser une bulle vers la droite pour y répondre (comme WhatsApp).
+class _SwipeToReply extends StatefulWidget {
+  const _SwipeToReply({
+    required this.onReply,
+    required this.iconColor,
+    required this.child,
+  });
+
+  final VoidCallback onReply;
+  final Color iconColor;
+  final Widget child;
+
+  @override
+  State<_SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<_SwipeToReply> {
+  static const _trigger = 64.0;
+  double _dx = 0;
+  bool _armed = false;
+
+  void _reset() => setState(() {
+        _dx = 0;
+        _armed = false;
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragUpdate: (details) {
+        final next = (_dx + details.delta.dx).clamp(0.0, 96.0);
+        final armed = next >= _trigger;
+        if (armed && !_armed) {
+          HapticFeedback.selectionClick();
+        }
+        setState(() {
+          _dx = next;
+          _armed = armed;
+        });
+      },
+      onHorizontalDragEnd: (_) {
+        if (_armed) {
+          widget.onReply();
+        }
+        _reset();
+      },
+      onHorizontalDragCancel: _reset,
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          if (_dx > 8)
+            Positioned(
+              left: 8,
+              child: Opacity(
+                opacity: (_dx / _trigger).clamp(0.0, 1.0),
+                child: Icon(Icons.reply, color: widget.iconColor),
+              ),
+            ),
+          AnimatedContainer(
+            duration: Duration(milliseconds: _dx == 0 ? 180 : 0),
+            curve: Curves.easeOut,
+            transform: Matrix4.translationValues(_dx, 0, 0),
+            child: widget.child,
+          ),
+        ],
       ),
     );
   }
@@ -2384,77 +2679,6 @@ class _AudioAttachmentState extends State<_AudioAttachment> {
           ],
         );
       },
-    );
-  }
-}
-
-/// Vue « Tous les projets » : choix de la conversation par personne. « Tous »
-/// réunit tous les messages (chantiers et chat général) ; une personne
-/// réunit ses messages et nos échanges privés, sans rien perdre.
-class _PeerBar extends ConsumerWidget {
-  const _PeerBar({
-    required this.people,
-    required this.myId,
-    required this.onSelect,
-  });
-
-  final List<SettingsUserEntry> people;
-  final String? myId;
-  final ValueChanged<String?> onSelect;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(chatPeerProvider);
-    final all = ref.watch(companyChatMessagesProvider).value ?? const [];
-    final readState = ref.watch(chatReadStateProvider).value;
-    int unreadFrom(String? peerId) {
-      if (myId == null) {
-        return 0;
-      }
-      var n = 0;
-      for (final m in messagesForPeer(all, myId: myId, peerId: peerId)) {
-        if (m.senderId == myId) {
-          continue;
-        }
-        final seen = readState?.lastSeen[chatConversationKey(m.projectId)] ??
-            readState?.baseline;
-        if (seen == null || m.createdAt.isAfter(seen)) {
-          n++;
-        }
-      }
-      return n;
-    }
-
-    Widget chip(String? id, String label, IconData icon) {
-      final unread = unreadFrom(id);
-      return Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-          avatar: Icon(icon, size: 18),
-          label: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(label),
-            if (unread > 0) ...[
-              const SizedBox(width: 6),
-              UnreadBubble(count: unread),
-            ],
-          ]),
-          selected: selected == id,
-          onSelected: (_) => onSelect(id),
-        ),
-      );
-    }
-
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Row(children: [
-          chip(null, 'Tous les messages', Icons.all_inbox_outlined),
-          for (final p in people)
-            chip(p.id, p.displayName, Icons.person_outline),
-        ]),
-      ),
     );
   }
 }

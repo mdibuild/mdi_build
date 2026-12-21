@@ -5,7 +5,8 @@ import 'package:mdi_build/core/models/project.dart';
 import 'package:mdi_build/core/models/project_quote.dart';
 import 'package:mdi_build/core/models/purchase.dart';
 import 'package:mdi_build/core/services/party_details.dart';
-import 'package:mdi_build/features/reports/analysis/report_analysis.dart';
+import 'package:mdi_build/features/reports/domain/report_builder.dart';
+import 'package:mdi_build/features/reports/domain/report_period.dart';
 
 const _ts = '2026-10-05T12:00:00Z';
 
@@ -61,56 +62,43 @@ void main() {
     expect(purchase.copyWith(supplierId: 's2').supplierId, 's2');
   });
 
+  ReportContext ctx(ReportNames names) => ReportContext(
+        period: october,
+        names: names,
+        allProjects: false,
+        today: DateTime(2026, 10, 20),
+      );
+
   test('achats : fournisseur affiché et répartition par fournisseur', () {
     final r = buildPurchasesReport(
-      purchases: [
+      [
         _purchase('a1', supplierId: 's1'),
         _purchase('a2', supplierId: 's1'),
         _purchase('a3'),
       ],
-      itemsByPurchase: const {},
-      period: october,
-      supplierNames: const {'s1': 'Cosider Matériaux'},
+      const {},
+      ctx(const ReportNames(suppliers: {'s1': 'Cosider Matériaux'})),
     );
-    expect(r.rows.where((x) => x.supplierName == 'Cosider Matériaux').length, 2);
-    expect(r.withoutSupplier, 1);
-    final labels = {for (final e in r.bySupplier) e.label: e.count};
-    expect(labels['Cosider Matériaux'], 2);
-    expect(labels['Fournisseur non renseigné'], 1);
+    final main = r.tables.first;
     expect(
-      buildPurchasesReport(
-        purchases: [_purchase('a1', supplierId: 's1'), _purchase('a3')],
-        itemsByPurchase: const {},
-        period: october,
-        supplierNames: const {'s1': 'Cosider Matériaux'},
-        query: 'cosider',
-      ).count,
-      1,
-    );
+        main.rows.where((row) => row.contains('Cosider Matériaux')).length, 2);
+    final bySupplier = r.tables.firstWhere((t) => t.title == 'Par fournisseur');
+    final counts = {for (final row in bySupplier.rows) row[0]: row[1]};
+    expect(counts['Cosider Matériaux'], '2');
+    expect(counts['Non renseigné'], '1');
   });
 
-  test('devis : client du devis, sinon celui du projet, sinon le nom saisi',
-      () {
+  test('devis : client du devis, sinon celui du projet', () {
     final r = buildQuotesReport(
-      quotes: [_quote('q1', clientId: 'cl2'), _quote('q2')],
-      itemsByQuote: const {},
-      period: october,
-      clientName: 'Nom saisi',
-      clientNames: const {'cl1': 'Client projet', 'cl2': 'Client devis'},
-      projectClientId: 'cl1',
+      [_quote('q1', clientId: 'cl2'), _quote('q2')],
+      const {},
+      ctx(const ReportNames(
+        clients: {'cl2': 'Client devis'},
+        projectClients: {'p1': 'Client projet'},
+      )),
     );
-    String? client(String id) =>
-        r.rows.firstWhere((x) => x.quote.id == id).clientName;
-    expect(client('q1'), 'Client devis');
-    expect(client('q2'), 'Client projet');
-
-    final fallback = buildQuotesReport(
-      quotes: [_quote('q2')],
-      itemsByQuote: const {},
-      period: october,
-      clientName: 'Nom saisi',
-    );
-    expect(fallback.rows.single.clientName, 'Nom saisi');
+    final clients = [for (final row in r.tables.first.rows) row[2]];
+    expect(clients, ['Client devis', 'Client projet']);
   });
 
   test('coordonnées : champs vides omis, identifiants légaux pour entreprise',

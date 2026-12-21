@@ -65,8 +65,7 @@ class _LoginPageState extends State<LoginPage> {
 
             return SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              keyboardDismissBehavior:
-                  ScrollViewKeyboardDismissBehavior.onDrag,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: (constraints.maxHeight - 32).clamp(0, 10000),

@@ -1,3 +1,4 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -86,10 +87,13 @@ class _InvoicesTabState extends ConsumerState<InvoicesTab> {
               subtitle: all
                   ? 'Tous les projets · nouvelle facture sur ${project.name}'
                   : 'Chantier : ${project.name}',
-              trailing: FilledButton.icon(
-                onPressed: () => context.push('/factures/new'),
-                icon: const Icon(Icons.add),
-                label: const Text('Nouvelle facture'),
+              trailing: ModuleEditGate(
+                module: 'devis',
+                child: FilledButton.icon(
+                  onPressed: () => context.push('/factures/new'),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nouvelle facture'),
+                ),
               ),
             ),
             const SizedBox(height: 16),

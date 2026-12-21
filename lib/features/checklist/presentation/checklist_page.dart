@@ -1,14 +1,17 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_palette_colors.dart';
 import '../../../core/models/checklist_item.dart';
+import '../../../core/models/project.dart';
 import '../../../core/providers/module_refresh_provider.dart';
 import '../../../shared/presentation/party_pickers.dart';
 import '../../../shared/presentation/premium_ui.dart';
 import '../../../shared/presentation/project_module_scaffold.dart';
 import '../../projects/presentation/providers/current_profile_provider.dart';
+import '../../projects/presentation/providers/projects_providers.dart';
 import '../../projects/presentation/providers/selected_project_provider.dart';
 import '../../settings/presentation/providers/clients_providers.dart';
 import '../../settings/presentation/providers/suppliers_providers.dart';
@@ -48,11 +51,24 @@ class ChecklistPage extends ConsumerStatefulWidget {
 }
 
 class _ChecklistPageState extends ConsumerState<ChecklistPage> {
+  /// Valeurs spéciales du menu « Projet ».
+  static const _allKey = '__all__';
+  static const _generalKey = '__general__';
+
   final _input = TextEditingController();
-  bool _allProjects = false;
-  bool _mineOnly = false;
-  bool _general = false;
   String _filter = 'todo';
+
+  /// Filtres d'affichage « De » (émetteur) et « Pour » (destinataire) :
+  /// `all`, `mine` ou l'identifiant d'un utilisateur.
+  String _fromFilter = 'all';
+  String _forFilter = 'all';
+
+  /// Menu « Projet » sur « Tâches générales » (tous projets, sans chantier).
+  bool _generalOnly = false;
+
+  /// Projet de la nouvelle tâche (`_generalKey` = générale) ; null = le
+  /// projet sélectionné.
+  String? _taskProject;
 
   /// Échéance (date et heure) ; null = sans échéance.
   DateTime? _due;
@@ -71,11 +87,19 @@ class _ChecklistPageState extends ConsumerState<ChecklistPage> {
     super.dispose();
   }
 
-  Future<void> _add(String? projectId) async {
+  /// Projet de la nouvelle tâche : le choix du formulaire, sinon le projet
+  /// sélectionné (null = tâche générale).
+  String? _taskProjectId(String? selectedId) {
+    final choice = _taskProject ?? selectedId;
+    return choice == null || choice == _generalKey ? null : choice;
+  }
+
+  Future<void> _add(String? selectedId) async {
     final title = _input.text.trim();
     if (title.isEmpty || _adding) {
       return;
     }
+    final projectId = _taskProjectId(selectedId);
     setState(() => _adding = true);
     try {
       final profile = await ref.read(currentProfileProvider.future);
@@ -85,7 +109,7 @@ class _ChecklistPageState extends ConsumerState<ChecklistPage> {
       await ref.read(checklistRepositoryProvider).addItem(ChecklistItem(
             id: '',
             companyId: profile.companyId,
-            projectId: _general ? null : projectId,
+            projectId: projectId,
             title: title,
             isDone: false,
             dueDate: _due == null
@@ -104,7 +128,7 @@ class _ChecklistPageState extends ConsumerState<ChecklistPage> {
       if (assignee != null && assignee != profile.id) {
         await NotifyEventService.send(
           companyId: profile.companyId,
-          projectId: _general ? null : projectId,
+          projectId: projectId,
           module: 'planning',
           title: 'Nouvelle tâche pour vous',
           body: _due == null
@@ -118,6 +142,7 @@ class _ChecklistPageState extends ConsumerState<ChecklistPage> {
       setState(() {
         _due = null;
         _assignedTo = null;
+        _taskProject = null;
         _reminder = 0;
         _clientId = null;
         _supplierId = null;
@@ -259,12 +284,35 @@ class _ChecklistPageState extends ConsumerState<ChecklistPage> {
     }
   }
 
+  /// Menu « Projet » : le même choix que la liste du haut (tous les projets
+  /// ou un projet), plus les seules tâches générales.
+  Future<void> _selectProject(String? value) async {
+    if (value == null) {
+      return;
+    }
+    final scope = ref.read(projectScopeAllProvider.notifier);
+    if (value == _allKey || value == _generalKey) {
+      setState(() => _generalOnly = value == _generalKey);
+      scope.set(true);
+      return;
+    }
+    setState(() => _generalOnly = false);
+    try {
+      await ref.read(selectedProjectIdProvider.notifier).setProjectId(value);
+      scope.set(false);
+    } catch (_) {
+      _snack('Impossible de changer de projet. Réessayez.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final project = ref.watch(selectedProjectProvider).value;
-    final scopeId =
-        _allProjects || ref.watch(projectScopeAllProvider) ? null : project?.id;
+    final scopeAll = ref.watch(projectScopeAllProvider);
+    final scopeId = scopeAll ? null : project?.id;
     final itemsAsync = ref.watch(checklistItemsProvider(scopeId));
+    final projects = ref.watch(projectsProvider).value ?? const <Project>[];
+    final projectNames = {for (final p in projects) p.id: p.name};
     final names = <String, String>{
       for (final c in ref.watch(activeClientsProvider).value ?? const [])
         c.id: c.name,
@@ -273,150 +321,221 @@ class _ChecklistPageState extends ConsumerState<ChecklistPage> {
     };
     final colors = context.palette;
     final profile = ref.watch(currentProfileProvider).value;
-    final users = <String, String>{
-      if (profile != null)
-        for (final u
-            in ref.watch(companyUsersProvider(profile.companyId)).value ??
-                const [])
-          u.id: u.displayName,
-    };
+    final people = profile == null
+        ? const <SettingsUserEntry>[]
+        : ref.watch(companyUsersProvider(profile.companyId)).value ??
+            const <SettingsUserEntry>[];
+    final users = {for (final u in people) u.id: u.displayName};
+    final me = profile?.id;
+    final projectFilter = scopeAll
+        ? (_generalOnly ? _generalKey : _allKey)
+        : (project?.id ?? _allKey);
+    final taskProjectId = _taskProjectId(project?.id);
+    final taskProjectChoice = _taskProject ?? project?.id ?? _generalKey;
+
+    List<DropdownMenuItem<String>> personItems(String allLabel) => [
+          DropdownMenuItem(value: 'all', child: Text(allLabel)),
+          if (me != null)
+            const DropdownMenuItem(value: 'mine', child: Text('Moi')),
+          for (final u in people)
+            if (u.id != me)
+              DropdownMenuItem(
+                value: u.id,
+                child: Text(u.displayName, overflow: TextOverflow.ellipsis),
+              ),
+        ];
+
+    bool matches(String filter, String? personId) => switch (filter) {
+          'all' => true,
+          'mine' => personId != null && personId == me,
+          _ => personId == filter,
+        };
 
     return ProjectModuleScaffold(
       appBar: AppBar(title: const Text('Check-list')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          PremiumSurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _input,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _add(project?.id),
-                      decoration: InputDecoration(
-                        hintText: _general || project == null
-                            ? 'Ajouter une chose à faire (générale)…'
-                            : 'Ajouter une chose à faire pour ${project.name}…',
-                        prefixIcon: const Icon(Icons.add_task),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    tooltip: 'Ajouter',
-                    onPressed: _adding ? null : () => _add(project?.id),
-                    icon: _adding
-                        ? const PremiumButtonProgress()
-                        : const Icon(Icons.arrow_upward),
-                  ),
-                ]),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () =>
-                        setState(() => _moreOptions = !_moreOptions),
-                    icon: Icon(
-                        _moreOptions ? Icons.expand_less : Icons.tune_outlined),
-                    label: Text(_moreOptions
-                        ? 'Moins d’options'
-                        : 'Échéance, destinataire, rappel…'),
-                  ),
-                ),
-                if (_moreOptions) ...[
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    OutlinedButton.icon(
-                      onPressed: _pickDueDateTime,
-                      icon: const Icon(Icons.event_outlined),
-                      label: Text(_due == null
-                          ? 'Échéance (date et heure)'
-                          : 'Pour le ${DateFormat('dd/MM/yyyy à HH:mm').format(_due!)}'),
-                    ),
-                    if (_due != null)
-                      IconButton(
-                        tooltip: 'Retirer l’échéance',
-                        onPressed: () => setState(() => _due = null),
-                        icon: const Icon(Icons.event_busy_outlined),
-                      ),
-                    if (_due != null)
-                      SizedBox(
-                        width: 220,
-                        child: DropdownButtonFormField<int?>(
-                          initialValue: _reminder,
-                          isDense: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Rappel',
-                            prefixIcon: Icon(Icons.alarm),
-                            isDense: true,
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                                value: 0, child: Text('À l’heure')),
-                            DropdownMenuItem(
-                                value: 15, child: Text('15 min avant')),
-                            DropdownMenuItem(
-                                value: 60, child: Text('1 h avant')),
-                            DropdownMenuItem(
-                                value: 1440, child: Text('1 jour avant')),
-                            DropdownMenuItem(
-                                value: null, child: Text('Pas de rappel')),
-                          ],
-                          onChanged: (v) => setState(() => _reminder = v),
+          ModuleEditGate(
+            module: 'checklist',
+            child: PremiumSurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _input,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _add(project?.id),
+                        decoration: InputDecoration(
+                          hintText: taskProjectId == null
+                              ? 'Ajouter une chose à faire (générale)…'
+                              : 'Ajouter une chose à faire pour '
+                                  '${projectNames[taskProjectId] ?? 'ce projet'}…',
+                          prefixIcon: const Icon(Icons.add_task),
                         ),
                       ),
-                    FilterChip(
-                      label: const Text('Générale (tous chantiers)'),
-                      selected: _general,
-                      onSelected: (v) => setState(() => _general = v),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      tooltip: 'Ajouter',
+                      onPressed: _adding ? null : () => _add(project?.id),
+                      icon: _adding
+                          ? const PremiumButtonProgress()
+                          : const Icon(Icons.arrow_upward),
                     ),
                   ]),
-                  const SizedBox(height: 8),
-                  _AssigneeField(
-                    value: _assignedTo,
-                    onChanged: (id) => setState(() => _assignedTo = id),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () =>
+                          setState(() => _moreOptions = !_moreOptions),
+                      icon: Icon(_moreOptions
+                          ? Icons.expand_less
+                          : Icons.tune_outlined),
+                      label: Text(_moreOptions
+                          ? 'Moins d’options'
+                          : 'Destinataire, projet, échéance, rappel…'),
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  ClientPickerField(
-                    label: 'Client concerné',
-                    value: _clientId,
-                    onChanged: (id, _) => setState(() => _clientId = id),
-                  ),
-                  const SizedBox(height: 8),
-                  SupplierPickerField(
-                    label: 'Fournisseur concerné',
-                    value: _supplierId,
-                    onChanged: (id, _) => setState(() => _supplierId = id),
-                  ),
+                  if (_moreOptions) ...[
+                    // Destinataire et projet de la tâche, côte à côte.
+                    Row(children: [
+                      Expanded(
+                        child: _AssigneeField(
+                          value: _assignedTo,
+                          onChanged: (id) => setState(() => _assignedTo = id),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _CompactDropdown(
+                          label: 'Projet',
+                          icon: Icons.apartment_outlined,
+                          value: taskProjectChoice,
+                          items: [
+                            const DropdownMenuItem(
+                              value: _generalKey,
+                              child: Text('Générale'),
+                            ),
+                            for (final p in projects)
+                              DropdownMenuItem(
+                                value: p.id,
+                                child: Text(p.name,
+                                    overflow: TextOverflow.ellipsis),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() => _taskProject = v),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      OutlinedButton.icon(
+                        onPressed: _pickDueDateTime,
+                        icon: const Icon(Icons.event_outlined),
+                        label: Text(_due == null
+                            ? 'Échéance (date et heure)'
+                            : 'Pour le ${DateFormat('dd/MM/yyyy à HH:mm').format(_due!)}'),
+                      ),
+                      if (_due != null)
+                        IconButton(
+                          tooltip: 'Retirer l’échéance',
+                          onPressed: () => setState(() => _due = null),
+                          icon: const Icon(Icons.event_busy_outlined),
+                        ),
+                      if (_due != null)
+                        SizedBox(
+                          width: 220,
+                          child: DropdownButtonFormField<int?>(
+                            initialValue: _reminder,
+                            isDense: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Rappel',
+                              prefixIcon: Icon(Icons.alarm),
+                              isDense: true,
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                  value: 0, child: Text('À l’heure')),
+                              DropdownMenuItem(
+                                  value: 15, child: Text('15 min avant')),
+                              DropdownMenuItem(
+                                  value: 60, child: Text('1 h avant')),
+                              DropdownMenuItem(
+                                  value: 1440, child: Text('1 jour avant')),
+                              DropdownMenuItem(
+                                  value: null, child: Text('Pas de rappel')),
+                            ],
+                            onChanged: (v) => setState(() => _reminder = v),
+                          ),
+                        ),
+                    ]),
+                    const SizedBox(height: 8),
+                    ClientPickerField(
+                      label: 'Client concerné',
+                      value: _clientId,
+                      onChanged: (id, _) => setState(() => _clientId = id),
+                    ),
+                    const SizedBox(height: 8),
+                    SupplierPickerField(
+                      label: 'Fournisseur concerné',
+                      value: _supplierId,
+                      onChanged: (id, _) => setState(() => _supplierId = id),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'todo', label: Text('À faire')),
-                ButtonSegment(value: 'done', label: Text('Faites')),
-                ButtonSegment(value: 'all', label: Text('Toutes')),
-              ],
-              selected: {_filter},
-              onSelectionChanged: (s) => setState(() => _filter = s.first),
+          // Émetteur, destinataire et projet sur une même ligne.
+          Row(children: [
+            Expanded(
+              child: _CompactDropdown(
+                label: 'De',
+                value: _fromFilter,
+                items: personItems('Tous'),
+                onChanged: (v) => setState(() => _fromFilter = v ?? 'all'),
+              ),
             ),
-            FilterChip(
-              label: const Text('Tous les chantiers'),
-              selected: _allProjects,
-              onSelected: (v) => setState(() => _allProjects = v),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _CompactDropdown(
+                label: 'Pour',
+                value: _forFilter,
+                items: personItems('Tous'),
+                onChanged: (v) => setState(() => _forFilter = v ?? 'all'),
+              ),
             ),
-            FilterChip(
-              avatar: const Icon(Icons.person_outline, size: 18),
-              label: const Text('Pour moi'),
-              selected: _mineOnly,
-              onSelected: (v) => setState(() => _mineOnly = v),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _CompactDropdown(
+                label: 'Projet',
+                value: projectFilter,
+                items: [
+                  const DropdownMenuItem(
+                    value: _allKey,
+                    child: Text('Tous les projets',
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                  const DropdownMenuItem(
+                    value: _generalKey,
+                    child: Text('Tâches générales',
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                  for (final p in projects)
+                    DropdownMenuItem(
+                      value: p.id,
+                      child: Text(p.name, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: _selectProject,
+              ),
             ),
           ]),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           itemsAsync.when(
             loading: () => const Padding(
               padding: EdgeInsets.all(24),
@@ -431,10 +550,14 @@ class _ChecklistPageState extends ConsumerState<ChecklistPage> {
               ),
             ),
             data: (items) {
-              final todo = items.where((i) => !i.isDone).length;
-              final me = profile?.id;
-              final shown = items
-                  .where((i) => !_mineOnly || i.assignedTo == me)
+              final visible = items
+                  .where((i) => matches(_fromFilter, i.createdBy))
+                  .where((i) => matches(_forFilter, i.assignedTo))
+                  .where(
+                      (i) => !(scopeAll && _generalOnly) || i.projectId == null)
+                  .toList();
+              final todo = visible.where((i) => !i.isDone).length;
+              final shown = visible
                   .where((i) => switch (_filter) {
                         'todo' => !i.isDone,
                         'done' => i.isDone,
@@ -444,29 +567,43 @@ class _ChecklistPageState extends ConsumerState<ChecklistPage> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(children: [
-                    Expanded(
-                      child: Text(
-                          '$todo à faire · ${items.length - todo} faite(s)',
-                          style: Theme.of(context).textTheme.bodySmall),
-                    ),
-                    if (items.any((i) => i.isDone))
-                      TextButton(
-                        onPressed: () async {
-                          final profile =
-                              await ref.read(currentProfileProvider.future);
-                          if (profile == null) {
-                            return;
-                          }
-                          await _run(() =>
-                              ref.read(checklistRepositoryProvider).deleteDone(
-                                    companyId: profile.companyId,
-                                    projectId: scopeId,
-                                  ));
-                        },
-                        child: const Text('Effacer les faites'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'todo', label: Text('À faire')),
+                          ButtonSegment(value: 'done', label: Text('Faites')),
+                          ButtonSegment(value: 'all', label: Text('Toutes')),
+                        ],
+                        selected: {_filter},
+                        onSelectionChanged: (s) =>
+                            setState(() => _filter = s.first),
                       ),
-                  ]),
+                      Text('$todo à faire · ${visible.length - todo} faite(s)',
+                          style: Theme.of(context).textTheme.bodySmall),
+                      if (items.any((i) => i.isDone))
+                        TextButton(
+                          onPressed: () async {
+                            final profile =
+                                await ref.read(currentProfileProvider.future);
+                            if (profile == null) {
+                              return;
+                            }
+                            await _run(() => ref
+                                .read(checklistRepositoryProvider)
+                                .deleteDone(
+                                  companyId: profile.companyId,
+                                  projectId: scopeId,
+                                ));
+                          },
+                          child: const Text('Effacer les faites'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                   if (shown.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(24),
@@ -489,6 +626,12 @@ class _ChecklistPageState extends ConsumerState<ChecklistPage> {
                                 names[item.clientId] ?? names[item.supplierId],
                             assigneeName: users[item.assignedTo],
                             creatorName: users[item.createdBy],
+                            // Le projet n'est rappelé que s'il n'est pas
+                            // celui affiché.
+                            projectName: item.projectId == null ||
+                                    (!scopeAll && item.projectId == project?.id)
+                                ? null
+                                : projectNames[item.projectId],
                             general: item.projectId == null,
                             danger: colors.danger,
                             onToggle: (v) => _toggle(item, v),
@@ -506,6 +649,43 @@ class _ChecklistPageState extends ConsumerState<ChecklistPage> {
   }
 }
 
+/// Menu déroulant compact, pour placer plusieurs choix sur une ligne.
+class _CompactDropdown extends StatelessWidget {
+  const _CompactDropdown({
+    required this.label,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    this.icon,
+  });
+
+  final String label;
+  final String? value;
+  final List<DropdownMenuItem<String>> items;
+  final ValueChanged<String?> onChanged;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final valid = items.any((i) => i.value == value) ? value : null;
+    return DropdownButtonFormField<String>(
+      key: ValueKey('$label:$valid'),
+      initialValue: valid,
+      isExpanded: true,
+      isDense: true,
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        prefixIcon: icon == null ? null : Icon(icon, size: 20),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      ),
+      items: items,
+      onChanged: onChanged,
+    );
+  }
+}
+
 class _ChecklistTile extends StatelessWidget {
   const _ChecklistTile({
     super.key,
@@ -513,6 +693,7 @@ class _ChecklistTile extends StatelessWidget {
     required this.linkedName,
     this.assigneeName,
     this.creatorName,
+    this.projectName,
     required this.general,
     required this.danger,
     required this.onToggle,
@@ -523,6 +704,7 @@ class _ChecklistTile extends StatelessWidget {
   final String? linkedName;
   final String? assigneeName;
   final String? creatorName;
+  final String? projectName;
   final bool general;
   final Color danger;
   final ValueChanged<bool> onToggle;
@@ -539,6 +721,7 @@ class _ChecklistTile extends StatelessWidget {
         '${overdue ? 'En retard · ' : ''}pour le ${DateFormat('dd/MM/yyyy').format(item.dueDate!)}',
       if (creatorName != null) 'De : $creatorName',
       if (assigneeName != null) 'Pour : $assigneeName',
+      if (projectName != null) projectName!,
       if (linkedName != null) linkedName!,
       if (general) 'Générale',
     ];
@@ -598,7 +781,7 @@ class _AssigneeField extends ConsumerWidget {
       items: [
         const DropdownMenuItem<String?>(
           value: null,
-          child: Text('— Personne en particulier —'),
+          child: Text('— Personne —'),
         ),
         for (final u in users)
           DropdownMenuItem<String?>(

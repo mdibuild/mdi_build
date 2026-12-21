@@ -25,8 +25,10 @@ void main() {
       expect(t.tax, closeTo(180.5, 1e-9));
       expect(t.ttc, closeTo(1130.5, 1e-9));
       expect(t.totalDiscount, 150);
-      expect(DocumentTotals(const [PricedLine(quantity: 1, unitPrice: 1)])
-          .hasDiscount, isFalse);
+      expect(
+          DocumentTotals(const [PricedLine(quantity: 1, unitPrice: 1)])
+              .hasDiscount,
+          isFalse);
       expect(clampPercent(150), 100);
       expect(clampPercent(-3), 0);
     });
@@ -34,7 +36,10 @@ void main() {
     test('facture : totaux et reste à payer avec remises', () {
       final t = InvoiceTotals(const [
         InvoiceLineItem(
-            label: 'A', quantity: 2, unit: 'u', unitPrice: 500,
+            label: 'A',
+            quantity: 2,
+            unit: 'u',
+            unitPrice: 500,
             discountPercent: 50),
       ], 19, 100, globalDiscountPercent: 10);
       expect(t.ht, closeTo(450, 1e-9));
@@ -59,8 +64,8 @@ void main() {
       // Base sans les colonnes v2.1 : rien n'est envoyé tant qu'aucune
       // remise ni colonne masquée n'est utilisée.
       expect(quote.toUpdateMap().containsKey('discount_percent'), isFalse);
-      final withLayout = quote.copyWith(
-          discountPercent: 5, hiddenColumns: ['unit_price']);
+      final withLayout =
+          quote.copyWith(discountPercent: 5, hiddenColumns: ['unit_price']);
       expect(withLayout.toUpdateMap()['discount_percent'], 5);
       expect(withLayout.toUpdateMap()['hidden_columns'], ['unit_price']);
       final line = QuoteLineItem.fromMap({

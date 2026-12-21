@@ -28,6 +28,22 @@ const liveRefreshTables = [
   'checklist_items',
   'project_quantity_items',
   'purchase_events',
+  'role_permissions',
+  'profiles',
+];
+
+/// Tables de modules ajoutés par un script SQL facultatif (Paye, Journal).
+/// Chaque groupe a son propre canal : si un script n'est pas encore passé,
+/// le suivi des autres modules n'est pas touché.
+const liveRefreshOptionalGroups = [
+  [
+    'payroll_workers',
+    'payroll_attendance',
+    'payroll_holidays',
+    'payroll_advances',
+  ],
+  ['site_journal_entries'],
+  ['work_situations', 'work_situation_lines'],
 ];
 
 /// Regroupe une rafale de changements (un devis = un en-tête + N lignes)
@@ -61,6 +77,7 @@ class LiveRefreshScope extends ConsumerStatefulWidget {
 
 class _LiveRefreshScopeState extends ConsumerState<LiveRefreshScope> {
   RealtimeChannel? _channel;
+  final List<RealtimeChannel> _optionalChannels = [];
   late final LiveRefreshDebouncer _debouncer = LiveRefreshDebouncer(() {
     if (mounted) {
       ref.read(moduleRefreshRevisionProvider.notifier).refresh();
@@ -90,6 +107,20 @@ class _LiveRefreshScopeState extends ConsumerState<LiveRefreshScope> {
         );
       }
       _channel = channel..subscribe();
+
+      for (var i = 0; i < liveRefreshOptionalGroups.length; i++) {
+        final optional =
+            client.channel('mdi-live-plus${i == 0 ? '' : '$i'}-${user.id}');
+        for (final table in liveRefreshOptionalGroups[i]) {
+          optional.onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: table,
+            callback: (_) => _debouncer.ping(),
+          );
+        }
+        _optionalChannels.add(optional..subscribe());
+      }
     } catch (error) {
       // Hors connexion ou Supabase non initialisé (tests) : le bouton
       // Actualiser reste disponible.
@@ -100,11 +131,12 @@ class _LiveRefreshScopeState extends ConsumerState<LiveRefreshScope> {
   @override
   void dispose() {
     _debouncer.dispose();
-    final channel = _channel;
-    if (channel != null) {
-      try {
-        SupabaseService.client.removeChannel(channel);
-      } catch (_) {}
+    for (final channel in [_channel, ..._optionalChannels]) {
+      if (channel != null) {
+        try {
+          SupabaseService.client.removeChannel(channel);
+        } catch (_) {}
+      }
     }
     super.dispose();
   }

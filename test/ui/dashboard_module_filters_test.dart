@@ -42,10 +42,10 @@ const _metrics = DashboardMetrics(
 );
 
 ThemeData _theme() {
-  final palette = appPalettes[AppPaletteId.blueprintClair]!;
+  final palette = appPalettes[AppPaletteId.clair]!;
   return ThemeData(
     useMaterial3: true,
-    extensions: [resolvePaletteColors(palette, 0)],
+    extensions: [resolvePaletteColors(palette)],
   );
 }
 

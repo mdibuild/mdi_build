@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:mdi_build/shared/presentation/project_module_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/services/battery_exemption_service.dart';
 import '../../../shared/presentation/premium_ui.dart';
 import '../../projects/presentation/providers/current_profile_provider.dart';
 import 'providers/settings_providers.dart';
 
 const _modules = [
-  ('planning', 'Alertes planning', 'Tâches en retard, à échéance aujourd\'hui ou proche.'),
+  (
+    'planning',
+    'Alertes planning',
+    'Tâches en retard, à échéance aujourd\'hui ou proche.'
+  ),
   ('chat', 'Alertes chat', 'Nouveau message dans le chat d\'un projet.'),
   ('achats', 'Alertes achats', 'Changement de statut d\'un achat.'),
 ];
@@ -64,6 +69,8 @@ class _NotificationsSettingsPageState
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  if (BatteryExemptionService.supported)
+                    const _BatteryExemptionCard(),
                   const PremiumSectionHeader(
                     title: 'Notifications',
                     subtitle:
@@ -93,6 +100,67 @@ class _NotificationsSettingsPageState
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text('Erreur profil : $error')),
+      ),
+    );
+  }
+}
+
+/// Rappelle d'autoriser l'arrière-plan tant que le téléphone peut retarder
+/// les notifications pour économiser la batterie.
+class _BatteryExemptionCard extends StatefulWidget {
+  const _BatteryExemptionCard();
+
+  @override
+  State<_BatteryExemptionCard> createState() => _BatteryExemptionCardState();
+}
+
+class _BatteryExemptionCardState extends State<_BatteryExemptionCard>
+    with WidgetsBindingObserver {
+  bool _exempt = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _check();
+    }
+  }
+
+  Future<void> _check() async {
+    final exempt = await BatteryExemptionService.isExempt();
+    if (mounted) {
+      setState(() => _exempt = exempt);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_exempt) {
+      return const SizedBox.shrink();
+    }
+    return const Card(
+      margin: EdgeInsets.only(bottom: 16),
+      child: ListTile(
+        leading: Icon(Icons.battery_alert_outlined),
+        title: Text('Notifications parfois en retard ?'),
+        subtitle:
+            Text('Le téléphone économise la batterie et peut les retarder.'),
+        trailing: TextButton(
+          onPressed: BatteryExemptionService.request,
+          child: Text('Autoriser'),
+        ),
       ),
     );
   }

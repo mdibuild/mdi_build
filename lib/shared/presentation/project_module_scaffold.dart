@@ -25,12 +25,16 @@ class ProjectModuleScaffold extends StatelessWidget {
     this.body,
     this.backgroundColor,
     this.floatingActionButton,
+    this.projectBadges = const {},
   });
 
   final PreferredSizeWidget? appBar;
   final Widget? body;
   final Color? backgroundColor;
   final Widget? floatingActionButton;
+
+  /// Pastilles du sélecteur de projet (voir [ProjectWorkspaceToolbar.badges]).
+  final Map<String, int> projectBadges;
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +52,10 @@ class ProjectModuleScaffold extends StatelessWidget {
       body: ProjectWorkspaceScope(
         child: LayoutBuilder(builder: (context, constraints) {
           return Column(children: [
-            ProjectWorkspaceToolbar(dense: constraints.maxHeight < 220),
+            ProjectWorkspaceToolbar(
+              dense: constraints.maxHeight < 220,
+              badges: projectBadges,
+            ),
             const Divider(height: 1),
             Expanded(child: body ?? const SizedBox.shrink()),
           ]);

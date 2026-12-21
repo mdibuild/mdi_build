@@ -1,3 +1,4 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -151,12 +152,15 @@ class _ImportedQuantitiesPageState
                             ? 'Importe un tableau Excel : Désignation, '
                                 'Quantité, Unité, Total.'
                             : 'Fichier(s) : ${files.join(', ')}',
-                        trailing: FilledButton.icon(
-                          onPressed: _busy ? null : () => _import(project.id),
-                          icon: _busy
-                              ? const PremiumButtonProgress()
-                              : const Icon(Icons.upload_file_outlined),
-                          label: const Text('Importer un fichier Excel'),
+                        trailing: ModuleEditGate(
+                          module: 'metrage',
+                          child: FilledButton.icon(
+                            onPressed: _busy ? null : () => _import(project.id),
+                            icon: _busy
+                                ? const PremiumButtonProgress()
+                                : const Icon(Icons.upload_file_outlined),
+                            label: const Text('Importer un fichier Excel'),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -173,26 +177,30 @@ class _ImportedQuantitiesPageState
                         ),
                         const SizedBox(height: 12),
                         Wrap(spacing: 10, runSpacing: 10, children: [
-                          OutlinedButton.icon(
-                            onPressed: () => showPurchaseDraftDialog(
-                              context,
-                              ref,
-                              projectId: project.id,
-                              projectName: project.name,
-                              title: 'Achat depuis le quantitatif',
-                              lot: 'Quantitatif',
-                              notes: 'Généré depuis les quantités importées.',
-                              lines: [
-                                for (final i in shown)
-                                  PurchaseDraftLine(
-                                    article: i.label,
-                                    quantity: i.quantity,
-                                    unit: i.unit,
-                                  ),
-                              ],
+                          ModuleEditGate(
+                            module: 'achats',
+                            child: OutlinedButton.icon(
+                              onPressed: () => showPurchaseDraftDialog(
+                                context,
+                                ref,
+                                projectId: project.id,
+                                projectName: project.name,
+                                title: 'Achat depuis le quantitatif',
+                                lot: 'Quantitatif',
+                                notes: 'Généré depuis les quantités importées.',
+                                lines: [
+                                  for (final i in shown)
+                                    PurchaseDraftLine(
+                                      article: i.label,
+                                      quantity: i.quantity,
+                                      unit: i.unit,
+                                    ),
+                                ],
+                              ),
+                              icon:
+                                  const Icon(Icons.add_shopping_cart_outlined),
+                              label: const Text('Créer un achat'),
                             ),
-                            icon: const Icon(Icons.add_shopping_cart_outlined),
-                            label: const Text('Créer un achat'),
                           ),
                           OutlinedButton.icon(
                             onPressed: () => _clear(project.id),

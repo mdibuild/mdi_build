@@ -49,7 +49,7 @@ Widget app(Widget page) => ProviderScope(
         ],
         child: MaterialApp(
           theme: ThemeData(useMaterial3: true, extensions: [
-            resolvePaletteColors(appPalettes[AppPaletteId.blueprintClair]!, 0),
+            resolvePaletteColors(appPalettes[AppPaletteId.clair]!),
           ]),
           home: page,
         ));

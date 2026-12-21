@@ -34,11 +34,11 @@ const _project = Project(
 );
 
 ThemeData _theme() {
-  final palette = appPalettes[AppPaletteId.blueprintClair]!;
+  final palette = appPalettes[AppPaletteId.clair]!;
   return ThemeData(
     useMaterial3: true,
     brightness: palette.brightness,
-    extensions: [resolvePaletteColors(palette, 0)],
+    extensions: [resolvePaletteColors(palette)],
   );
 }
 

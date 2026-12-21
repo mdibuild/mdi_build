@@ -10,8 +10,10 @@ import '../../features/achats/presentation/achats_page.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/chat/presentation/chat_page.dart';
 import '../../features/checklist/presentation/checklist_page.dart';
+import '../../features/budget/presentation/budget_page.dart';
+import '../../features/journal/presentation/journal_page.dart';
+import '../../features/paye/presentation/paye_page.dart';
 import '../../features/dashboard/presentation/dashboard_page.dart';
-import '../../features/devis/presentation/devis_list_page.dart';
 import '../../features/devis/presentation/devis_page.dart';
 import '../../features/documents/presentation/documents_page.dart';
 import '../../features/factures/presentation/invoice_page.dart';
@@ -24,6 +26,7 @@ import '../../features/settings/presentation/appearance_settings_page.dart';
 import '../../features/settings/presentation/clients_page.dart';
 import '../../features/settings/presentation/company_settings_page.dart';
 import '../../features/settings/presentation/notifications_settings_page.dart';
+import '../../features/settings/presentation/roles_privileges_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../features/settings/presentation/suppliers_page.dart';
 import '../../features/settings/presentation/tax_rates_page.dart';
@@ -81,21 +84,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/quantitatif',
               builder: (context, state) =>
-                  const MetreQuantitatifPage(initialTab: 1)),
+                  const MetreQuantitatifPage(initialTab: MetreTab.quantitatif)),
           GoRoute(
               path: '/devis',
-              builder: (context, state) => const DevisListPage()),
+              builder: (context, state) =>
+                  const MetreQuantitatifPage(initialTab: MetreTab.devis)),
           GoRoute(
               path: '/devis/new',
               builder: (context, state) => const DevisPage()),
           GoRoute(
               path: '/devis/:quoteId/edit',
-              builder: (context, state) => DevisPage(
-                  quoteId: state.pathParameters['quoteId'])),
+              builder: (context, state) =>
+                  DevisPage(quoteId: state.pathParameters['quoteId'])),
           GoRoute(
               path: '/factures',
               builder: (context, state) =>
-                  const DevisListPage(initialTab: 1)),
+                  const MetreQuantitatifPage(initialTab: MetreTab.factures)),
+          GoRoute(
+              path: '/situations',
+              builder: (context, state) =>
+                  const MetreQuantitatifPage(initialTab: MetreTab.situations)),
           GoRoute(
               path: '/factures/new',
               builder: (context, state) => InvoicePage(
@@ -115,7 +123,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               path: '/checklist',
               builder: (context, state) => const ChecklistPage()),
           GoRoute(
+              path: '/budget',
+              builder: (context, state) => const BudgetPage()),
+          GoRoute(
+              path: '/journal',
+              builder: (context, state) => const JournalPage()),
+          GoRoute(
               path: '/achats', builder: (context, state) => const AchatsPage()),
+          GoRoute(path: '/paye', builder: (context, state) => const PayePage()),
           GoRoute(
               path: '/documents',
               builder: (context, state) => const DocumentsPage()),
@@ -138,6 +153,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/settings/taxes',
               builder: (context, state) => const TaxRatesPage()),
+          GoRoute(
+              path: '/settings/roles',
+              builder: (context, state) => const RolesPrivilegesPage()),
           GoRoute(
               path: '/settings/notifications',
               builder: (context, state) => const NotificationsSettingsPage()),

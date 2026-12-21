@@ -63,8 +63,7 @@ class _DocumentViewPageState extends ConsumerState<DocumentViewPage> {
 
     if (!launched && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Impossible d’ouvrir le document.')),
+        const SnackBar(content: Text('Impossible d’ouvrir le document.')),
       );
     }
   }
@@ -89,8 +88,7 @@ class _DocumentViewPageState extends ConsumerState<DocumentViewPage> {
 
     if (!launched && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Impossible d’ouvrir le document.')),
+        const SnackBar(content: Text('Impossible d’ouvrir le document.')),
       );
     }
   }

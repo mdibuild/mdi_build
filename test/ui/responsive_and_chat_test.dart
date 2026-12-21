@@ -23,6 +23,7 @@ import 'package:mdi_build/features/projects/presentation/providers/current_profi
 import 'package:mdi_build/features/projects/presentation/providers/projects_providers.dart';
 import 'package:mdi_build/features/settings/presentation/providers/settings_providers.dart';
 import 'package:mdi_build/shared/presentation/main_shell_page.dart';
+import 'package:mdi_build/shared/presentation/module_filters.dart';
 import 'package:mdi_build/shared/presentation/premium_ui.dart';
 import 'package:mdi_build/features/projects/presentation/providers/project_scope_provider.dart';
 
@@ -34,7 +35,7 @@ ThemeData _theme(AppPaletteId id) {
   return ThemeData(
     useMaterial3: true,
     brightness: palette.brightness,
-    extensions: [resolvePaletteColors(palette, 0)],
+    extensions: [resolvePaletteColors(palette)],
   );
 }
 
@@ -50,9 +51,12 @@ class _FakeChatRepository implements ChatRepository {
   final List<ChatMessage> _messages = [];
   final _changes = StreamController<void>.broadcast();
   final List<String?> sentProjectIds = [];
+  final List<String?> sentRecipientIds = [];
+  final List<String?> sentReplyIds = [];
   var _seq = 0;
 
-  void seed(String text, {String? projectId, String sender = 'u2'}) {
+  void seed(String text,
+      {String? projectId, String sender = 'u2', String? recipient}) {
     _seq++;
     _messages.add(
       ChatMessage(
@@ -65,6 +69,7 @@ class _FakeChatRepository implements ChatRepository {
         messageType: 'text',
         textContent: text,
         fileSize: 0,
+        recipientId: recipient,
         createdAt: DateTime(2026, 10, 18, 9, _seq),
         updatedAt: DateTime(2026, 10, 18, 9, _seq),
       ),
@@ -100,9 +105,12 @@ class _FakeChatRepository implements ChatRepository {
     required String text,
     String? recipientId,
     String? recipientName,
+    String? replyToId,
   }) async {
     sentProjectIds.add(projectId);
-    seed(text, projectId: projectId, sender: senderId);
+    sentRecipientIds.add(recipientId);
+    sentReplyIds.add(replyToId);
+    seed(text, projectId: projectId, sender: senderId, recipient: recipientId);
   }
 
   @override
@@ -118,20 +126,23 @@ class _FakeChatRepository implements ChatRepository {
     int? audioDurationMs,
     String? recipientId,
     String? recipientName,
+    String? replyToId,
   }) async {}
 
   @override
   Future<void> deleteMessage(ChatMessage message) async {}
 
   @override
-  Future<void> markRead(String messageId) async {}
-
-  @override
   Future<void> markDelivered(List<String> ids) async {}
 
   @override
-  Future<void> markReadMany(List<String> ids,
-      {List<String> privateIds = const []}) async {}
+  Future<void> markReadMany(List<String> ids) async {}
+
+  final reactions = <String, String?>{};
+
+  @override
+  Future<void> react(String messageId, String? emoji) async =>
+      reactions[messageId] = emoji;
 
   @override
   Future<void> editText({
@@ -173,7 +184,7 @@ const _projectB = Project(
 );
 
 Widget _chatApp(_FakeChatRepository repo,
-    {AppPaletteId palette = AppPaletteId.blueprintClair,
+    {AppPaletteId palette = AppPaletteId.clair,
     bool allProjects = false,
     List<SettingsUserEntry> users = const []}) {
   return ProviderScope(
@@ -213,7 +224,7 @@ void main() {
 
   group('Défilement en paysage (AdaptiveHeaderColumn)', () {
     Widget page(Widget body) => MaterialApp(
-          theme: _theme(AppPaletteId.blueprintClair),
+          theme: _theme(AppPaletteId.clair),
           home: Scaffold(appBar: AppBar(title: const Text('Test')), body: body),
         );
 
@@ -290,7 +301,7 @@ void main() {
         addTearDown(tester.view.reset);
         await tester.pumpWidget(
           MaterialApp(
-            theme: _theme(AppPaletteId.blueprintClair),
+            theme: _theme(AppPaletteId.clair),
             home: const LoginPage(),
           ),
         );
@@ -336,7 +347,7 @@ void main() {
           currentProfileProvider.overrideWith((ref) async => null),
         ],
         child: MaterialApp.router(
-          theme: _theme(AppPaletteId.blueprintClair),
+          theme: _theme(AppPaletteId.clair),
           routerConfig: router,
         ),
       ),
@@ -356,7 +367,7 @@ void main() {
   });
 
   group('Chat', () {
-    testWidgets('Tous les projets : messages regroupés par personne',
+    testWidgets('Tous les projets : tout réunir, filtrer par personne',
         (tester) async {
       _setScreen(tester, _portrait);
       addTearDown(tester.view.reset);
@@ -389,28 +400,39 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Tous les projets'), findsWidgets);
+      // Une seule conversation : pas d'onglets ni de rangée de personnes.
+      expect(find.text('Général'), findsNothing);
+      expect(find.byType(ChoiceChip), findsNothing);
       // Tous les messages, tous chantiers confondus, avec leur chantier.
       expect(find.textContaining('Réunion chantier lundi'), findsOneWidget);
       expect(find.textContaining('Livraison béton Oran'), findsOneWidget);
       expect(find.textContaining('Villa Hydra'), findsWidgets);
 
-      // Conversation avec Karim : ses messages uniquement.
-      await tester.tap(find.text('Karim'));
+      // Filtre « Personne » : Karim, ses messages uniquement.
+      await tester.tap(find.byTooltip('Filtres des messages'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byWidgetPredicate(
+          (w) => w is ModuleFilterDropdown<String> && w.label == 'Personne'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Karim').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('Réunion chantier lundi'), findsOneWidget);
       expect(find.textContaining('Bonjour à tous'), findsOneWidget);
       expect(find.textContaining('Livraison béton Oran'), findsNothing);
+      expect(find.text('Message privé à Karim'), findsOneWidget);
 
-      // Un message écrit ici part dans le chat général (privé à Karim).
+      // Un message écrit ici part en message général, privé à Karim.
       await tester.enterText(find.byType(TextField).last, 'Tu passes demain ?');
       await tester.pump();
       await tester.tap(find.byTooltip('Envoyer'));
       await tester.pumpAndSettle();
       expect(repo.sentProjectIds.last, isNull);
+      expect(repo.sentRecipientIds.last, 'u2');
+      expect(find.textContaining('Tu passes demain ?'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('historiques séparés : général / projet A / projet B',
+    testWidgets('un seul sélecteur : tous les projets / projet A / projet B',
         (tester) async {
       _setScreen(tester, _portrait);
       addTearDown(tester.view.reset);
@@ -418,28 +440,33 @@ void main() {
         ..seed('Réunion chantier lundi', projectId: 'pA')
         ..seed('Livraison béton Oran', projectId: 'pB');
 
+      Future<void> choose(String label) async {
+        await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
       await tester.pumpWidget(_chatApp(repo));
       await tester.pumpAndSettle();
 
-      // Conversation projet A (projet sélectionné par défaut).
+      // Projet A sélectionné : on est directement dans sa conversation.
       expect(find.text('Villa Hydra'), findsWidgets);
+      expect(find.text('Général'), findsNothing);
       expect(find.textContaining('Réunion chantier lundi'), findsOneWidget);
       expect(find.textContaining('Livraison béton Oran'), findsNothing);
 
-      // Envoi dans le projet A.
       await tester.enterText(find.byType(TextField).last, 'Message projet A');
       await tester.pump();
       await tester.tap(find.byTooltip('Envoyer'));
       await tester.pumpAndSettle();
       expect(repo.sentProjectIds.last, 'pA');
 
-      // Chat général : vide au départ, aucun message de projet.
-      await tester.tap(find.text('Général'));
-      await tester.pumpAndSettle();
-      expect(find.text('Chat général'), findsOneWidget);
-      expect(find.textContaining('Réunion chantier lundi'), findsNothing);
-      expect(find.textContaining('Message projet A'), findsNothing);
-
+      // « Tous les projets » : tout est réuni ; un message écrit ici est
+      // général (hors projet).
+      await choose('Tous les projets');
+      expect(find.textContaining('Réunion chantier lundi'), findsOneWidget);
+      expect(find.textContaining('Livraison béton Oran'), findsOneWidget);
       await tester.enterText(find.byType(TextField).last, 'Bonjour équipe');
       await tester.pump();
       await tester.tap(find.byTooltip('Envoyer'));
@@ -447,22 +474,50 @@ void main() {
       expect(repo.sentProjectIds.last, isNull);
       expect(find.textContaining('Bonjour équipe'), findsOneWidget);
 
-      // Changement de projet via le sélecteur de conversations : projet B.
-      await tester.tap(find.text('Chat général')); // titre → sélecteur
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Immeuble Oran').last);
-      await tester.pumpAndSettle();
+      // Projet B : sa conversation seulement.
+      await choose('Immeuble Oran');
       expect(find.textContaining('Livraison béton Oran'), findsOneWidget);
       expect(find.textContaining('Réunion chantier lundi'), findsNothing);
       expect(find.textContaining('Bonjour équipe'), findsNothing);
 
-      // Retour au général puis actualisation : le message est conservé.
-      await tester.tap(find.text('Général'));
-      await tester.pumpAndSettle();
+      // Retour à tous les projets puis actualisation : rien n'est perdu.
+      await choose('Tous les projets');
       await tester.tap(find.byTooltip('Actualiser'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Bonjour équipe'), findsOneWidget);
-      expect(find.textContaining('Message projet A'), findsNothing);
+      expect(find.textContaining('Message projet A'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('glisser pour répondre, appui long pour réagir',
+        (tester) async {
+      _setScreen(tester, _portrait);
+      addTearDown(tester.view.reset);
+      final repo = _FakeChatRepository()
+        ..seed('Béton livré à 10 h', projectId: 'pA', sender: 'u2');
+      await tester.pumpWidget(_chatApp(repo));
+      await tester.pumpAndSettle();
+
+      // Glisser la bulle vers la droite : réponse à ce message.
+      await tester.drag(
+          find.textContaining('Béton livré à 10 h'), const Offset(120, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Réponse à Karim'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'Bien reçu');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Envoyer'));
+      await tester.pumpAndSettle();
+      expect(repo.sentReplyIds.last, 'm1');
+      expect(find.text('Réponse à Karim'), findsNothing);
+
+      // Appui long sur le message d'un collègue : réagir avec un cœur.
+      await tester.longPress(find.textContaining('Béton livré à 10 h').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Répondre'), findsOneWidget);
+      expect(find.text('Supprimer'), findsNothing); // pas mon message
+      await tester.tap(find.text('❤️'));
+      await tester.pumpAndSettle();
+      expect(repo.reactions['m1'], '❤️');
       expect(tester.takeException(), isNull);
     });
 
@@ -486,7 +541,7 @@ void main() {
           );
         }
         await tester
-            .pumpWidget(_chatApp(repo, palette: AppPaletteId.ardoiseNuit));
+            .pumpWidget(_chatApp(repo, palette: AppPaletteId.sombre));
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);

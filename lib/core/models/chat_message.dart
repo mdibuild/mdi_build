@@ -24,6 +24,8 @@ class ChatMessage extends Equatable {
     this.deliveredAt,
     this.deliveredTo = const [],
     this.readBy = const [],
+    this.replyToId,
+    this.reactions = const {},
   });
 
   final String id;
@@ -60,6 +62,12 @@ class ChatMessage extends Equatable {
 
   /// Membres qui ont lu le message.
   final List<String> readBy;
+
+  /// Message auquel celui-ci répond (null = aucun).
+  final String? replyToId;
+
+  /// Réactions : identifiant de la personne → emoji (une par personne).
+  final Map<String, String> reactions;
 
   bool get isGeneral => projectId == null;
   bool get isRead => readAt != null;
@@ -104,6 +112,8 @@ class ChatMessage extends Equatable {
           : DateTime.tryParse(map['delivered_at'].toString()),
       deliveredTo: _ids(map['delivered_to']),
       readBy: _ids(map['read_by']),
+      replyToId: map['reply_to_id']?.toString(),
+      reactions: _reactions(map['reactions']),
     );
   }
 
@@ -123,14 +133,35 @@ class ChatMessage extends Equatable {
       'audio_duration_ms': audioDurationMs,
       'recipient_id': recipientId,
       'recipient_name': recipientName,
+      // Colonne ajoutée par le script SQL des réponses : envoyée seulement
+      // si elle sert (les messages ordinaires restent compatibles).
+      if (replyToId != null) 'reply_to_id': replyToId,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
     };
   }
 
-  static List<String> _ids(dynamic value) => value is List
-      ? [for (final v in value) v.toString()]
-      : const <String>[];
+  /// Liste d'identifiants, en tableau JSON ou au format Postgres `{a,b}`.
+  static List<String> _ids(dynamic value) {
+    if (value is List) {
+      return [for (final v in value) v.toString()];
+    }
+    if (value is String && value.length > 2 && value.startsWith('{')) {
+      return value.substring(1, value.length - 1).split(',');
+    }
+    return const <String>[];
+  }
+
+  static Map<String, String> _reactions(dynamic value) {
+    if (value is! Map) {
+      return const {};
+    }
+    return {
+      for (final e in value.entries)
+        if (e.value != null && e.value.toString().isNotEmpty)
+          e.key.toString(): e.value.toString(),
+    };
+  }
 
   static int _toInt(dynamic value) {
     if (value == null) {
@@ -166,5 +197,7 @@ class ChatMessage extends Equatable {
         updatedAt,
         readAt,
         editedAt,
+        replyToId,
+        reactions,
       ];
 }

@@ -19,6 +19,7 @@ class SignatureIcon extends StatelessWidget {
     super.key,
     this.size = 38,
     this.highlighted = false,
+    this.color,
   });
 
   final IconData icon;
@@ -29,9 +30,44 @@ class SignatureIcon extends StatelessWidget {
   /// Liseré doré plus marqué (entrée de menu active, par exemple).
   final bool highlighted;
 
+  /// Couleur du module : carré de cette couleur, pictogramme blanc. Sans
+  /// couleur, la signature bleu pétrole et or de la marque.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(size * 0.28);
+    final tone = color;
+    if (tone != null) {
+      final hsl = HSLColor.fromColor(tone);
+      final light =
+          hsl.withLightness((hsl.lightness + 0.12).clamp(0.0, 1.0)).toColor();
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [light, tone],
+          ),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: highlighted ? 0.95 : 0.22),
+            width: highlighted ? 2 : 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: tone.withValues(alpha: 0.35),
+              blurRadius: size * 0.18,
+              offset: Offset(0, size * 0.08),
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: Icon(icon, size: size * 0.56, color: Colors.white),
+      );
+    }
     return Container(
       width: size,
       height: size,

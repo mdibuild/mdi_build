@@ -24,12 +24,10 @@ import '../../achats/presentation/widgets/purchase_form.dart';
 import '../../metrage/presentation/providers/spaces_providers.dart';
 import '../../projects/presentation/providers/current_profile_provider.dart';
 import '../../projects/presentation/providers/selected_project_provider.dart';
-import '../../reports/presentation/providers/reports_providers.dart';
 import '../../settings/presentation/providers/clients_providers.dart';
 import '../../settings/presentation/providers/company_providers.dart';
 import 'providers/devis_providers.dart';
 import '../services/quote_pdf_service.dart';
-import '../services/quote_report_bridge_service.dart';
 import '../../../core/models/document_layout.dart';
 import '../../../core/utils/number_input.dart';
 import '../../../shared/presentation/document_layout_card.dart';
@@ -862,72 +860,6 @@ class _DevisPageState extends ConsumerState<DevisPage> {
     }
   }
 
-  Future<void> _generateQuoteReport({
-    required BuildContext context,
-    required String projectId,
-    required String projectName,
-  }) async {
-    final profile = await ref.read(currentProfileProvider.future);
-
-    if (profile == null) {
-      if (!context.mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profil utilisateur introuvable.')),
-      );
-      return;
-    }
-
-    try {
-      final now = DateTime.now();
-      final periodStart = DateTime(now.year, now.month, now.day)
-          .subtract(const Duration(days: 7));
-      final periodEnd = DateTime(
-        now.year,
-        now.month,
-        now.day,
-        23,
-        59,
-        59,
-      );
-
-      final report = await QuoteReportBridgeService().generateQuoteReport(
-        reportsRepository: ref.read(reportsRepositoryProvider),
-        companyId: profile.companyId,
-        projectId: projectId,
-        projectName: projectName,
-        authorId: profile.id,
-        quote: _currentQuote,
-        periodStart: periodStart,
-        periodEnd: periodEnd,
-      );
-
-      ref.invalidate(activeReportsProvider);
-      ref.invalidate(archivedReportsProvider);
-
-      if (!context.mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-              Text('Rapport devis g\u00e9n\u00e9r\u00e9 : ${report.title}'),
-        ),
-      );
-    } catch (error) {
-      if (!context.mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erreur rapport devis : $error')),
-      );
-    }
-  }
-
   @override
   void dispose() {
     _signatureController.dispose();
@@ -1120,11 +1052,6 @@ class _DevisPageState extends ConsumerState<DevisPage> {
                     clientName: clientName,
                     clientDetails: clientDetails,
                     location: project.location,
-                  ),
-                  onReport: () => _generateQuoteReport(
-                    context: context,
-                    projectId: project.id,
-                    projectName: project.name,
                   ),
                   onInvoice: () => _invoiceQuote(context, project.id),
                   onPurchase: () => _openGeneratePurchaseDialog(
@@ -1474,7 +1401,6 @@ class _QuoteActionsCard extends StatelessWidget {
     required this.deletingQuote,
     required this.onPrint,
     required this.onSend,
-    required this.onReport,
     required this.onPurchase,
     required this.onInvoice,
     required this.onCancel,
@@ -1492,7 +1418,6 @@ class _QuoteActionsCard extends StatelessWidget {
   final bool deletingQuote;
   final VoidCallback onPrint;
   final VoidCallback onSend;
-  final VoidCallback onReport;
   final VoidCallback onPurchase;
   final VoidCallback onInvoice;
   final VoidCallback onCancel;
@@ -1541,11 +1466,6 @@ class _QuoteActionsCard extends StatelessWidget {
                 onPressed: itemsEmpty ? null : onSend,
                 icon: const Icon(Icons.send_outlined),
                 label: const Text('Envoyer au client'),
-              ),
-              OutlinedButton.icon(
-                onPressed: onReport,
-                icon: const Icon(Icons.assessment_outlined),
-                label: const Text('Rapport auto'),
               ),
               ElevatedButton.icon(
                 onPressed: itemsEmpty ? null : onPurchase,

@@ -97,16 +97,8 @@ class _PremiumSurfaceCardState extends State<PremiumSurfaceCard> {
   }
 }
 
-/// Couleur du texte posé sur le bandeau d'en-tête : blanc sur un fond
-/// sombre, quasi noir sur un fond clair (ex. bandeau doré de la palette
-/// Ardoise Nuit), pour garder un contraste lisible.
-Color heroForeground(BuildContext context) {
-  final colors = context.palette;
-  final middle = Color.lerp(colors.petrol, colors.petrolAlt, 0.5)!;
-  return ThemeData.estimateBrightnessForColor(middle) == Brightness.light
-      ? const Color(0xFF14181F)
-      : Colors.white;
-}
+/// Couleur du texte posé sur le bandeau d'en-tête bleu nuit.
+Color heroForeground(BuildContext context) => context.palette.onHeader;
 
 class PremiumHeroHeader extends StatelessWidget {
   const PremiumHeroHeader({
@@ -129,19 +121,8 @@ class PremiumHeroHeader extends StatelessWidget {
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 900;
 
-        return Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.card + 4),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                colors.petrol,
-                colors.petrolAlt,
-              ],
-            ),
-          ),
+        final content = Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
           child: compact
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,6 +243,68 @@ class PremiumHeroHeader extends StatelessWidget {
                     ],
                   ],
                 ),
+        );
+
+        // Bandeau bleu nuit, trait or en bas, et deux formes décoratives
+        // (cercle et losange) qui donnent du relief sans gêner la lecture.
+        return Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.card + 4),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [colors.header, colors.headerAlt],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.18),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -50,
+                top: -70,
+                child: Container(
+                  width: 200,
+                  height: 200,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: colors.yellow.withValues(alpha: 0.22),
+                      width: 18,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 120,
+                bottom: -36,
+                child: Transform.rotate(
+                  angle: 0.785398,
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+              content,
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(height: 4, color: colors.yellow),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -442,9 +485,34 @@ class PremiumSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.palette;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Repère de section : barre or + barre de la couleur d'action.
+        Padding(
+          padding: const EdgeInsets.only(top: 3, right: 10),
+          child: Column(children: [
+            Container(
+              width: 5,
+              height: 14,
+              decoration: BoxDecoration(
+                color: colors.yellow,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(3)),
+              ),
+            ),
+            Container(
+              width: 5,
+              height: 10,
+              decoration: BoxDecoration(
+                color: colors.petrol,
+                borderRadius:
+                    const BorderRadius.vertical(bottom: Radius.circular(3)),
+              ),
+            ),
+          ]),
+        ),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -478,11 +546,15 @@ class PremiumMetricTile extends StatelessWidget {
     required this.value,
     required this.icon,
     this.onTap,
+    this.color,
   });
 
   final String label;
   final String value;
   final IconData icon;
+
+  /// Couleur de la tuile (icône et liseré) ; couleur d'action par défaut.
+  final Color? color;
 
   /// Si fourni, la tuile devient cliquable (navigation ou action).
   /// Laissé nul, la tuile reste purement informative comme avant.
@@ -491,19 +563,24 @@ class PremiumMetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+    final tone = color ?? colors.petrol;
 
     final decoration = BoxDecoration(
-      color: colors.surfaceAlt,
+      color: colors.surface,
       borderRadius: BorderRadius.circular(AppRadius.tile),
-      border: Border.all(
-        color: colors.border,
-        width: 1.1,
-      ),
+      border: Border.all(color: tone.withValues(alpha: 0.55), width: 1.5),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: colors.isDark ? 0.25 : 0.06),
+          blurRadius: 10,
+          offset: const Offset(0, 4),
+        ),
+      ],
     );
 
     final content = Row(
       children: [
-        SignatureIcon(icon, size: 42),
+        SignatureIcon(icon, size: 42, color: tone),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -512,7 +589,7 @@ class PremiumMetricTile extends StatelessWidget {
               Text(
                 value,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: colors.petrol,
+                      color: colors.title,
                       fontWeight: FontWeight.w900,
                     ),
               ),
@@ -652,48 +729,16 @@ class PremiumInfoLine extends StatelessWidget {
   }
 }
 
-/// Matrice de conversion en niveaux de gris (luminance), pour un filigrane
-/// neutre quelle que soit la palette.
-const List<double> _grayscaleMatrix = [
-  0.2126, 0.7152, 0.0722, 0, 0, //
-  0.2126, 0.7152, 0.0722, 0, 0, //
-  0.2126, 0.7152, 0.0722, 0, 0, //
-  0, 0, 0, 1, 0, //
-];
-
+/// Ancien filigrane du logo : retiré pour ne pas brouiller la lecture
+/// (il formait un rectangle gris par-dessus les cartes). Conservé comme
+/// simple passe-plat.
 class PremiumWatermarkBackground extends StatelessWidget {
   const PremiumWatermarkBackground({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        child,
-        // Logo de la marque en filigrane : en nuances de gris et de blanc,
-        // très estompé (presque invisible), non-cliquable, centré par-dessus
-        // le fond des pages.
-        Positioned.fill(
-          child: IgnorePointer(
-            child: Center(
-              child: Opacity(
-                opacity: 0.035,
-                child: ColorFiltered(
-                  colorFilter: const ColorFilter.matrix(_grayscaleMatrix),
-                  child: Image.asset(
-                    'assets/images/logo.png',
-                    width: 360,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
 /// Variante « drop-in » d'un `Column(children: [en-tête…, Expanded(liste)])` :

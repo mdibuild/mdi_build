@@ -1,3 +1,4 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:mdi_build/shared/presentation/project_module_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -300,11 +301,14 @@ class _MetragePageState extends ConsumerState<MetragePage> {
                     : 'Projet courant : ${project.name}',
                 action: project == null
                     ? null
-                    : ElevatedButton.icon(
-                        onPressed: () =>
-                            _openCreateSpaceDialog(context, ref, project.id),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Ajouter un espace'),
+                    : ModuleEditGate(
+                        module: 'metrage',
+                        child: ElevatedButton.icon(
+                          onPressed: () =>
+                              _openCreateSpaceDialog(context, ref, project.id),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Ajouter un espace'),
+                        ),
                       ),
               ),
               loading: () => const AppScaffoldTitle(
@@ -470,11 +474,14 @@ class _MetragePageState extends ConsumerState<MetragePage> {
                             Wrap(
                               spacing: 8,
                               children: [
-                                ElevatedButton.icon(
-                                  onPressed: () => _openCreateOpeningDialog(
-                                      context, ref, item),
-                                  icon: const Icon(Icons.add),
-                                  label: const Text('Ajouter ouverture'),
+                                ModuleEditGate(
+                                  module: 'metrage',
+                                  child: ElevatedButton.icon(
+                                    onPressed: () => _openCreateOpeningDialog(
+                                        context, ref, item),
+                                    icon: const Icon(Icons.add),
+                                    label: const Text('Ajouter ouverture'),
+                                  ),
                                 ),
                                 TextButton.icon(
                                   onPressed: () =>

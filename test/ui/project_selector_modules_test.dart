@@ -27,10 +27,10 @@ import 'package:mdi_build/features/projects/presentation/providers/current_profi
 import 'package:mdi_build/features/projects/presentation/providers/projects_providers.dart';
 import 'package:mdi_build/features/projects/presentation/providers/selected_project_provider.dart';
 import 'package:mdi_build/features/quantitatif/presentation/quantitatif_page.dart';
-import 'package:mdi_build/features/reports/analysis/report_analysis_repository.dart';
-import 'package:mdi_build/features/reports/presentation/analysis/report_analysis_providers.dart';
-import 'package:mdi_build/features/reports/presentation/providers/reports_providers.dart';
+import 'package:mdi_build/features/reports/presentation/report_providers.dart';
 import 'package:mdi_build/features/reports/presentation/reports_page.dart';
+
+import '../support/fake_report_data.dart';
 import 'package:mdi_build/features/settings/presentation/appearance_settings_page.dart';
 import 'package:mdi_build/features/settings/presentation/clients_page.dart';
 import 'package:mdi_build/features/settings/presentation/company_settings_page.dart';
@@ -59,11 +59,11 @@ const _projectA = Project(
 final _projectB = _projectA.copyWith(id: 'project-b', name: 'Chantier B');
 
 ThemeData _theme() {
-  final palette = appPalettes[AppPaletteId.blueprintClair]!;
+  final palette = appPalettes[AppPaletteId.clair]!;
   return ThemeData(
     useMaterial3: true,
     brightness: palette.brightness,
-    extensions: [resolvePaletteColors(palette, 0)],
+    extensions: [resolvePaletteColors(palette)],
   );
 }
 
@@ -84,8 +84,7 @@ ProviderContainer _container() => ProviderContainer(overrides: [
       archivedPurchasesProvider.overrideWith((ref) async => const []),
       activeDocumentsProvider.overrideWith((ref) async => const []),
       archivedDocumentsProvider.overrideWith((ref) async => const []),
-      activeReportsProvider.overrideWith((ref) async => const []),
-      archivedReportsProvider.overrideWith((ref) async => const []),
+      reportDataRepositoryProvider.overrideWithValue(FakeReportData()),
       activeClientsProvider.overrideWith((ref) async => const []),
       archivedClientsProvider.overrideWith((ref) async => const []),
       activeSuppliersProvider.overrideWith((ref) async => const []),
@@ -96,24 +95,8 @@ ProviderContainer _container() => ProviderContainer(overrides: [
       currentProjectMessagesProvider.overrideWith(
         (ref) => Stream.value(const []),
       ),
-      generalChatMessagesProvider.overrideWith((ref) => Stream.value(const [])),
       for (final project in [_projectA, _projectB]) ...[
         projectQuotesProvider(project.id).overrideWith(
-          (ref) async => const [],
-        ),
-        reportPurchasesDataProvider(project.id).overrideWith(
-          (ref) async => const PurchasesData([], {}),
-        ),
-        reportQuotesDataProvider(project.id).overrideWith(
-          (ref) async => const QuotesData([], {}),
-        ),
-        reportPlanningDataProvider(project.id).overrideWith(
-          (ref) async => const PlanningData([], []),
-        ),
-        reportDocumentsDataProvider(project.id).overrideWith(
-          (ref) async => const [],
-        ),
-        reportSpacesDataProvider(project.id).overrideWith(
           (ref) async => const [],
         ),
       ],

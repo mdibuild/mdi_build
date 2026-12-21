@@ -11,18 +11,12 @@ import 'package:mdi_build/core/enums/user_role.dart';
 import 'package:mdi_build/core/models/app_user.dart';
 import 'package:mdi_build/core/models/chat_message.dart';
 import 'package:mdi_build/core/models/project.dart';
-import 'package:mdi_build/core/models/project_report.dart';
 import 'package:mdi_build/features/chat/presentation/chat_page.dart';
 import 'package:mdi_build/features/chat/presentation/providers/chat_providers.dart';
 import 'package:mdi_build/features/projects/presentation/providers/current_profile_provider.dart';
 import 'package:mdi_build/features/projects/presentation/providers/projects_providers.dart';
 import 'package:mdi_build/features/projects/presentation/providers/selected_project_provider.dart';
-import 'package:mdi_build/features/reports/analysis/report_analysis_repository.dart';
-import 'package:mdi_build/features/reports/presentation/analysis/report_analysis_providers.dart';
-import 'package:mdi_build/features/reports/presentation/providers/reports_providers.dart';
-import 'package:mdi_build/features/reports/presentation/reports_page.dart';
 import 'package:mdi_build/features/settings/presentation/providers/settings_providers.dart';
-import 'package:mdi_build/features/settings/presentation/providers/suppliers_providers.dart';
 import 'package:mdi_build/shared/presentation/module_filters.dart';
 import 'package:mdi_build/features/projects/presentation/providers/project_scope_provider.dart';
 
@@ -47,39 +41,12 @@ const _profile = AppUser(
 );
 
 ThemeData _theme() {
-  final palette = appPalettes[AppPaletteId.blueprintClair]!;
+  final palette = appPalettes[AppPaletteId.clair]!;
   return ThemeData(
     useMaterial3: true,
-    extensions: [resolvePaletteColors(palette, 0)],
+    extensions: [resolvePaletteColors(palette)],
   );
 }
-
-ProjectReport _report(
-  String id,
-  DateTime day, {
-  String status = 'generated',
-  String type = 'module_auto',
-  String module = 'planning',
-}) =>
-    ProjectReport(
-      id: id,
-      companyId: 'company',
-      projectId: _project.id,
-      title: id,
-      reportDate: day,
-      weather: '',
-      progressSummary: 'Suivi coffrage',
-      blockers: '',
-      decisions: '',
-      nextSteps: '',
-      authorId: _profile.id,
-      isArchived: false,
-      createdAt: day,
-      updatedAt: day,
-      status: status,
-      reportType: type,
-      sourceModule: module,
-    );
 
 ChatMessage _message(String id, String type, String author) => ChatMessage(
       id: id,
@@ -142,72 +109,6 @@ void main() {
     );
   });
 
-  testWidgets('historique rapports : filtres cumulés, dates et remise à zéro',
-      (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1440, 2200);
-    addTearDown(tester.view.reset);
-    final now = DateTime.now();
-    final reports = [
-      _report('Rapport récent', now),
-      _report('Rapport brouillon', now,
-          status: 'draft', type: 'manual', module: 'manual'),
-      _report('Rapport ancien', DateTime(now.year - 1, 1, 1)),
-    ];
-    await tester.pumpWidget(ProviderScope(
-      overrides: [
-        // Tests écrits pour la vue « un chantier ».
-        projectScopeAllProvider
-            .overrideWith(() => ProjectScopeAll(initial: false)),
-        selectedProjectProvider.overrideWith((ref) async => _project),
-        currentProfileProvider.overrideWith((ref) async => _profile),
-        projectsProvider.overrideWith((ref) async => [_project]),
-        activeReportsProvider.overrideWith((ref) async => reports),
-        archivedReportsProvider.overrideWith((ref) async => const []),
-        activeSuppliersProvider.overrideWith((ref) async => const []),
-        archivedSuppliersProvider.overrideWith((ref) async => const []),
-        reportPurchasesDataProvider(_project.id).overrideWith(
-          (ref) async => const PurchasesData([], {}),
-        ),
-      ],
-      child: MaterialApp(theme: _theme(), home: const ReportsPage()),
-    ));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('En cours'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('3 sur 3 rapports'), findsOneWidget);
-    await _selectFilter(tester, 'Statut du rapport', 'Généré');
-    expect(find.text('2 sur 3 rapports'), findsOneWidget);
-    await _selectFilter(tester, 'Type de rapport', 'Auto module');
-    await _selectFilter(tester, 'Date du rapport', 'Mois en cours');
-    expect(find.text('1 sur 3 rapports'), findsOneWidget);
-    await _selectFilter(tester, 'Module du rapport', 'Planning');
-    final search = find.descendant(
-        of: find.byType(ModuleFilterBar), matching: find.byType(TextField));
-    await tester.enterText(search, 'coffrage');
-    await tester.pumpAndSettle();
-    expect(find.text('1 sur 3 rapports'), findsOneWidget);
-    expect(find.text('Rapport récent'), findsOneWidget);
-    expect(find.text('Rapport ancien'), findsNothing);
-
-    await _selectFilter(tester, 'Statut du rapport', 'Brouillon');
-    expect(find.text('0 sur 3 rapports'), findsOneWidget);
-    expect(find.text('Aucun rapport pour ce filtre.'), findsOneWidget);
-    await tester.ensureVisible(find.text('Réinitialiser'));
-    await tester.tap(find.text('Réinitialiser'));
-    await tester.pumpAndSettle();
-    expect(find.text('3 sur 3 rapports'), findsOneWidget);
-    expect(find.text('coffrage'), findsNothing);
-    await _selectFilter(tester, 'Date du rapport', 'Personnalisée');
-    expect(find.text('Dates des rapports'), findsOneWidget);
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    expect(find.text('3 sur 3 rapports'), findsOneWidget);
-    expect(find.text('Toutes les dates'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets(
       'chat : contenu, auteur et recherche se combinent dans la conversation',
       (tester) async {
@@ -220,7 +121,7 @@ void main() {
     await tester.pumpAndSettle();
     await _selectFilter(tester, 'Type de contenu', 'Textes');
     expect(find.text('2 sur 5 messages'), findsOneWidget);
-    await _selectFilter(tester, 'Auteur', 'Mes messages');
+    await _selectFilter(tester, 'Personne', 'Mes messages');
     expect(find.text('1 sur 5 messages'), findsOneWidget);
     expect(find.byKey(const ValueKey('my-text')), findsOneWidget);
     expect(find.byKey(const ValueKey('other-text')), findsNothing);

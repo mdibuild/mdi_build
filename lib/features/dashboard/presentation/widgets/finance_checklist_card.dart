@@ -1,3 +1,4 @@
+import '../../../../app/theme/module_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -50,18 +51,21 @@ class FinanceChecklistCard extends ConsumerWidget {
           label: 'Facturé TTC',
           value: '${money.format(billed)} DA',
           icon: Icons.receipt_long_outlined,
+          color: ModuleColors.factures,
           onTap: () => context.go('/factures'),
         ),
         PremiumMetricTile(
           label: 'Reste à encaisser',
           value: '${money.format(due)} DA',
           icon: Icons.hourglass_bottom_outlined,
+          color: ModuleColors.achats,
           onTap: () => context.go('/factures'),
         ),
         PremiumMetricTile(
           label: 'Factures en retard',
           value: '$overdue',
           icon: Icons.warning_amber_outlined,
+          color: ModuleColors.reports,
           onTap: () => context.go('/factures'),
         ),
       ]);
@@ -74,6 +78,7 @@ class FinanceChecklistCard extends ConsumerWidget {
           label: 'Check-list à faire',
           value: '${todo.length}',
           icon: Icons.checklist_rtl_outlined,
+          color: ModuleColors.checklist,
           onTap: () => context.go('/checklist'),
         ),
         if (late > 0)
@@ -81,6 +86,7 @@ class FinanceChecklistCard extends ConsumerWidget {
             label: 'Check-list en retard',
             value: '$late',
             icon: Icons.alarm_outlined,
+            color: ModuleColors.reports,
             onTap: () => context.go('/checklist'),
           ),
       ]);

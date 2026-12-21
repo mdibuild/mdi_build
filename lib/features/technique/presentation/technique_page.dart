@@ -1,3 +1,4 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -802,23 +803,26 @@ class _CreatePurchaseButton extends ConsumerWidget {
     final project = ref.watch(selectedProjectProvider).value;
     return Align(
       alignment: Alignment.centerLeft,
-      child: FilledButton.icon(
-        onPressed: project == null
-            ? null
-            : () => showPurchaseDraftDialog(
-                  context,
-                  ref,
-                  projectId: project.id,
-                  projectName: project.name,
-                  title: title,
-                  lot: lot,
-                  notes: notes,
-                  lines: lines,
-                ),
-        icon: const Icon(Icons.add_shopping_cart_outlined),
-        label: Text(project == null
-            ? 'Choisis un chantier pour créer l’achat'
-            : 'Créer l’achat pour ${project.name}'),
+      child: ModuleEditGate(
+        module: 'achats',
+        child: FilledButton.icon(
+          onPressed: project == null
+              ? null
+              : () => showPurchaseDraftDialog(
+                    context,
+                    ref,
+                    projectId: project.id,
+                    projectName: project.name,
+                    title: title,
+                    lot: lot,
+                    notes: notes,
+                    lines: lines,
+                  ),
+          icon: const Icon(Icons.add_shopping_cart_outlined),
+          label: Text(project == null
+              ? 'Choisis un chantier pour créer l’achat'
+              : 'Créer l’achat pour ${project.name}'),
+        ),
       ),
     );
   }

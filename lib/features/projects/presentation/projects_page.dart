@@ -1,3 +1,4 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:mdi_build/shared/presentation/project_module_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -310,10 +311,13 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
                       spacing: 10,
                       runSpacing: 10,
                       children: [
-                        FilledButton.icon(
-                          onPressed: () => context.push('/projects/new'),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Nouveau projet'),
+                        ModuleEditGate(
+                          module: 'projects',
+                          child: FilledButton.icon(
+                            onPressed: () => context.push('/projects/new'),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Nouveau projet'),
+                          ),
                         ),
                         ElevatedButton.icon(
                           onPressed: () => context.go('/planning'),

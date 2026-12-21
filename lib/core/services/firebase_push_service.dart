@@ -2,8 +2,10 @@ import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'device_token_service.dart';
 import 'push_navigation.dart';
 
 class FirebasePushService {
@@ -21,7 +23,17 @@ class FirebasePushService {
   /// notification pour le module que l'utilisateur est déjà en train de voir.
   static String currentLocation = '';
 
+  /// Projet dont le chat affiche la conversation ; null = « Tous les
+  /// projets » (toutes les conversations sont à l'écran).
+  static String? visibleChatProject;
+
   static bool _ready = false;
+
+  /// Identifiant du canal Android (repris par les notifications du serveur).
+  static const channelId = 'mdi_build_channel';
+
+  static AppLifecycleListener? _lifecycle;
+  static DateTime? _lastTokenSync;
 
   /// Plugin de notifications locales (partagé avec les rappels).
   static FlutterLocalNotificationsPlugin get plugin => _plugin;
@@ -42,6 +54,26 @@ class FirebasePushService {
     );
     _ready = true;
 
+    // Le canal doit exister avant la première notification du serveur : sans
+    // lui, Android la range dans un canal par défaut, moins prioritaire.
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(
+          const AndroidNotificationChannel(
+            channelId,
+            'MDI Build Notifications',
+            description: 'Notifications chantier',
+            importance: Importance.max,
+          ),
+        );
+
+    // Jeton de l'appareil toujours à jour côté serveur : s'il change, ou s'il
+    // a disparu, les notifications n'arriveraient plus.
+    messaging.onTokenRefresh
+        .listen((_) => DeviceTokenService.registerCurrentToken());
+    _lifecycle ??= AppLifecycleListener(onResume: _syncTokenOnResume);
+
     // Notification reçue appli ouverte : on l'affiche nous-mêmes.
     FirebaseMessaging.onMessage.listen(_showForeground);
 
@@ -61,6 +93,17 @@ class FirebasePushService {
     if (launch?.didNotificationLaunchApp ?? false) {
       PushNavigation.open(_decode(launch!.notificationResponse?.payload));
     }
+  }
+
+  /// Au retour dans l'appli, au plus une fois toutes les 10 minutes.
+  static void _syncTokenOnResume() {
+    final now = DateTime.now();
+    final last = _lastTokenSync;
+    if (last != null && now.difference(last).inMinutes < 10) {
+      return;
+    }
+    _lastTokenSync = now;
+    DeviceTokenService.registerCurrentToken();
   }
 
   static Map<String, dynamic> _decode(String? payload) {
@@ -86,7 +129,13 @@ class FirebasePushService {
     final module = moduleForPushData(message.data);
     final route = routeForPushData(message.data);
     if (currentLocation.startsWith(route) && route != '/dashboard') {
-      return; // l'utilisateur regarde déjà ce module
+      // Chat ouvert sur un autre projet : ce message n'est pas à l'écran.
+      final otherConversation = module == 'chat' &&
+          visibleChatProject != null &&
+          (message.data['projectId'] ?? '').toString() != visibleChatProject;
+      if (!otherConversation) {
+        return; // l'utilisateur regarde déjà ce module
+      }
     }
 
     final count = (_counts[module] ?? 0) + 1;
@@ -108,7 +157,7 @@ class FirebasePushService {
 
     final details = NotificationDetails(
       android: AndroidNotificationDetails(
-        'mdi_build_channel',
+        channelId,
         'MDI Build Notifications',
         channelDescription: 'Notifications chantier',
         importance: Importance.max,

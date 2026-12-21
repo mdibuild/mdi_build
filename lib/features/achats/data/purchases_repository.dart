@@ -5,6 +5,7 @@ import '../../../core/models/purchase_workflow.dart';
 
 import '../../../core/models/purchase.dart';
 import '../../../core/models/purchase_item.dart';
+import '../../../core/services/notify_event_service.dart';
 import '../../../core/services/supabase_service.dart';
 
 class PurchasesRepository {
@@ -139,6 +140,16 @@ class PurchasesRepository {
       kind: 'creation',
       status: 'brouillon',
       comment: '${purchase.title} · ${items.length} article(s)',
+    );
+
+    // Secours : la base prévient déjà l'équipe dès l'enregistrement.
+    await NotifyEventService.send(
+      companyId: purchase.companyId,
+      projectId: purchase.projectId,
+      module: 'achats',
+      title: 'Nouvel achat : ${PurchaseWorkflow.label('brouillon')}',
+      body: purchase.title,
+      data: {'purchaseId': purchaseId},
     );
   }
 

@@ -102,7 +102,8 @@ Future<void> printFullGantt(
                     ),
                   ),
                 ),
-                Text('${GanttPdfLayout(rows: rows, scale: s).sheets} planche(s)'),
+                Text(
+                    '${GanttPdfLayout(rows: rows, scale: s).sheets} planche(s)'),
               ]),
             ),
         ],

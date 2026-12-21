@@ -761,13 +761,24 @@ List<_GanttColumn> _buildColumns(
         return '${first ? '1er' : '2e'} semestre\n${start.year}';
       });
     case GanttScale.year:
-      return _buildMultiMonthColumns(minDate, maxDate, 12, (start) => '${start.year}');
+      return _buildMultiMonthColumns(
+          minDate, maxDate, 12, (start) => '${start.year}');
   }
 }
 
 const _frMonths = [
-  'Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin',
-  'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.',
+  'Janv.',
+  'Févr.',
+  'Mars',
+  'Avr.',
+  'Mai',
+  'Juin',
+  'Juil.',
+  'Août',
+  'Sept.',
+  'Oct.',
+  'Nov.',
+  'Déc.',
 ];
 
 String _frMonth(int month) => _frMonths[(month - 1) % 12];

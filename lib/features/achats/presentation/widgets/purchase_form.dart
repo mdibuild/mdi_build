@@ -276,21 +276,7 @@ class _PurchaseFormState extends State<PurchaseForm> {
           maxLines: 3,
         ),
         const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Articles',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            FilledButton.icon(
-              onPressed: addItem,
-              icon: const Icon(Icons.add),
-              label: const Text('Ajouter'),
-            ),
-          ],
-        ),
+        Text('Articles', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
         for (int index = 0; index < items.length; index++) ...[
           _PurchaseItemDraftCard(
@@ -333,6 +319,30 @@ class _PurchaseFormState extends State<PurchaseForm> {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        // Sous le dernier article : ajouter le suivant ou enregistrer, sans
+        // remonter en haut du formulaire.
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: saving ? null : addItem,
+                icon: const Icon(Icons.add),
+                label: const Text('Ajouter un article',
+                    overflow: TextOverflow.ellipsis),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: saving ? null : submit,
+                icon: const Icon(Icons.save_outlined),
+                label: Text(saving ? 'Enregistrement...' : 'Enregistrer',
+                    overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 16),
         if (editingPurchaseId != null)
           PurchaseDocumentsSection(
@@ -357,12 +367,6 @@ class _PurchaseFormState extends State<PurchaseForm> {
               ),
             ),
           ),
-        const SizedBox(height: 16),
-        ElevatedButton.icon(
-          onPressed: saving ? null : submit,
-          icon: const Icon(Icons.save_outlined),
-          label: Text(saving ? 'Enregistrement...' : 'Enregistrer'),
-        ),
       ],
     );
   }

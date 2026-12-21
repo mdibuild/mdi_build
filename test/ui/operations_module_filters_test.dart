@@ -44,12 +44,12 @@ const _beta = Project(
 );
 
 Widget _app(Widget page) {
-  final palette = appPalettes[AppPaletteId.blueprintClair]!;
+  final palette = appPalettes[AppPaletteId.clair]!;
   return MaterialApp(
     theme: ThemeData(
       useMaterial3: true,
       brightness: palette.brightness,
-      extensions: [resolvePaletteColors(palette, 0)],
+      extensions: [resolvePaletteColors(palette)],
     ),
     home: page,
   );

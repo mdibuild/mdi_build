@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_palette_colors.dart';
 import '../../../core/enums/user_role.dart';
+import '../../../core/models/role_permissions.dart';
+import 'providers/role_permissions_providers.dart';
 import '../../../core/models/settings_user_entry.dart';
 import '../../../shared/presentation/premium_ui.dart';
 import '../../../shared/presentation/module_filters.dart';
@@ -115,43 +117,53 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Widget _buildNavCard(BuildContext context) {
     final colors = context.palette;
+    final canSeeCompany =
+        ref.watch(moduleLevelProvider('company')) != PermissionLevel.none;
+    final canSeeContacts =
+        ref.watch(moduleLevelProvider('contacts')) != PermissionLevel.none;
 
     return PremiumSurfaceCard(
       padding: EdgeInsets.zero,
       child: Column(
         children: [
-          _SettingsNavTile(
-            icon: Icons.business_outlined,
-            title: 'Entreprise',
-            subtitle: 'Raison sociale, identifiants légaux, logo, RIB',
-            accent: colors.petrol,
-            onTap: () => context.push('/settings/company'),
-          ),
-          const Divider(height: 1),
-          _SettingsNavTile(
-            icon: Icons.people_outline,
-            title: 'Clients',
-            subtitle: 'Référentiel client réutilisable',
-            accent: colors.info,
-            onTap: () => context.push('/settings/clients'),
-          ),
-          const Divider(height: 1),
-          _SettingsNavTile(
-            icon: Icons.local_shipping_outlined,
-            title: 'Fournisseurs',
-            subtitle: 'Référentiel fournisseur réutilisable',
-            accent: colors.success,
-            onTap: () => context.push('/settings/suppliers'),
-          ),
-          const Divider(height: 1),
-          _SettingsNavTile(
-            icon: Icons.percent_outlined,
-            title: 'Taxes & TVA',
-            subtitle: 'Taux applicables aux devis',
-            accent: colors.purple,
-            onTap: () => context.push('/settings/taxes'),
-          ),
-          const Divider(height: 1),
+          if (canSeeCompany) ...[
+            _SettingsNavTile(
+              icon: Icons.business_outlined,
+              title: 'Entreprise',
+              subtitle: 'Raison sociale, identifiants légaux, logo, RIB',
+              accent: colors.petrol,
+              onTap: () => context.push('/settings/company'),
+            ),
+            const Divider(height: 1),
+          ],
+          if (canSeeContacts) ...[
+            _SettingsNavTile(
+              icon: Icons.people_outline,
+              title: 'Clients',
+              subtitle: 'Référentiel client réutilisable',
+              accent: colors.info,
+              onTap: () => context.push('/settings/clients'),
+            ),
+            const Divider(height: 1),
+            _SettingsNavTile(
+              icon: Icons.local_shipping_outlined,
+              title: 'Fournisseurs',
+              subtitle: 'Référentiel fournisseur réutilisable',
+              accent: colors.success,
+              onTap: () => context.push('/settings/suppliers'),
+            ),
+            const Divider(height: 1),
+          ],
+          if (canSeeCompany) ...[
+            _SettingsNavTile(
+              icon: Icons.percent_outlined,
+              title: 'Taxes & TVA',
+              subtitle: 'Taux applicables aux devis',
+              accent: colors.purple,
+              onTap: () => context.push('/settings/taxes'),
+            ),
+            const Divider(height: 1),
+          ],
           _SettingsNavTile(
             icon: Icons.notifications_outlined,
             title: 'Notifications',
@@ -163,7 +175,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _SettingsNavTile(
             icon: Icons.palette_outlined,
             title: 'Apparence',
-            subtitle: 'Thème et couleur d\'accent',
+            subtitle: 'Mode clair ou sombre',
             accent: colors.yellow,
             onTap: () => context.push('/settings/appearance'),
           ),
@@ -210,21 +222,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        const PremiumSectionHeader(
+                          title: 'Gestion des privilèges',
+                          subtitle: 'Attribue un rôle à chaque membre de ton '
+                              'équipe et règle les droits de chaque rôle.',
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
-                            const Expanded(
-                              child: PremiumSectionHeader(
-                                title: 'Gestion des privilèges',
-                                subtitle:
-                                    'Mets à jour les rôles de ton équipe depuis cet écran.',
-                              ),
-                            ),
                             FilledButton.icon(
                               onPressed: () =>
                                   _openCreateUserDialog(profile.companyId),
                               icon: const Icon(Icons.person_add_alt_1),
                               label: const Text('Créer un utilisateur'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => context.push('/settings/roles'),
+                              icon: const Icon(
+                                  Icons.admin_panel_settings_outlined),
+                              label: const Text('Droits par rôle'),
                             ),
                           ],
                         ),

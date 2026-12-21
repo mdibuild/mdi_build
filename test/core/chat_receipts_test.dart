@@ -38,37 +38,28 @@ void main() {
   group('Accusés ✓ / ✓✓ / ✓✓ bleu', () {
     test('privé : envoyé, reçu, lu — quel que soit le type', () {
       for (final type in ['text', 'image', 'audio', 'file']) {
-        expect(receiptFor(_m('a', to: 'u2', type: type), otherMembers: 3),
-            ReceiptState.sent);
+        expect(receiptFor(_m('a', to: 'u2', type: type)), ReceiptState.sent);
         expect(
             receiptFor(
-                _m('a', to: 'u2', type: type, deliveredAt: DateTime(2026)),
-                otherMembers: 3),
+                _m('a', to: 'u2', type: type, deliveredAt: DateTime(2026))),
             ReceiptState.delivered);
         expect(
-            receiptFor(_m('a', to: 'u2', type: type, readAt: DateTime(2026)),
-                otherMembers: 3),
+            receiptFor(_m('a', to: 'u2', type: type, readAt: DateTime(2026))),
             ReceiptState.read);
       }
     });
 
-    test('groupe : reçu puis lu par tous les autres membres', () {
-      expect(receiptFor(_m('g', type: 'image'), otherMembers: 2),
-          ReceiptState.sent);
-      expect(
-          receiptFor(_m('g', type: 'audio', deliveredTo: ['u2']),
-              otherMembers: 2),
-          ReceiptState.sent);
-      expect(
-          receiptFor(_m('g', type: 'audio', deliveredTo: ['u2', 'u3']),
-              otherMembers: 2),
+    test('groupe : bleu dès qu’une personne a lu, sans attendre les absents',
+        () {
+      expect(receiptFor(_m('g', type: 'image')), ReceiptState.sent);
+      expect(receiptFor(_m('g', type: 'audio', deliveredTo: ['u2'])),
           ReceiptState.delivered);
-      expect(
-          receiptFor(_m('g', deliveredTo: ['u2', 'u3'], readBy: ['u2']),
-              otherMembers: 2),
-          ReceiptState.delivered);
-      expect(receiptFor(_m('g', readBy: ['u2', 'u3']), otherMembers: 2),
-          ReceiptState.read);
+      final partial = _m('g', deliveredTo: ['u2'], readBy: ['u2']);
+      expect(receiptFor(partial), ReceiptState.read);
+      expect(groupReaders(partial), ['u2']);
+      // L'expéditeur ne compte jamais comme lecteur.
+      expect(receiptFor(_m('g', readBy: ['me'], deliveredTo: ['me'])),
+          ReceiptState.sent);
     });
 
     test('messages à signaler reçus / lus', () {
@@ -83,6 +74,59 @@ void main() {
       expect(toMarkDelivered(list, 'me'), ['group', 'pour-moi']);
       expect(toMarkRead(list, 'me'), ['group', 'pour-moi', 'deja-recu']);
     });
+  });
+
+  group('Relecture de contrôle des messages', () {
+    Map<String, dynamic> row(String id, String at, {List<String>? readBy}) =>
+        {'id': id, 'created_at': at, 'read_by': readBy ?? const <String>[]};
+
+    test('relecture complète : remplace tout', () {
+      final merged = mergeChatRows(
+        {'old': row('old', '2026-10-01')},
+        [row('a', '2026-10-02')],
+        complete: true,
+      );
+      expect(merged.keys, ['a']);
+    });
+
+    test(
+        'derniers messages : garde les anciens, met à jour, retire les '
+        'supprimés', () {
+      final merged = mergeChatRows(
+        {
+          'old': row('old', '2026-10-01'),
+          'gone': row('gone', '2026-10-03'),
+          'kept': row('kept', '2026-10-04'),
+        },
+        [
+          row('kept', '2026-10-04', readBy: ['u2']),
+          row('win', '2026-10-02'),
+        ],
+        complete: false,
+      );
+      expect(merged.keys.toSet(), {'old', 'kept', 'win'});
+      expect(merged['kept']!['read_by'], ['u2']);
+    });
+
+    test('relecture vide et partielle : ne vide pas l’écran', () {
+      final current = {'old': row('old', '2026-10-01')};
+      expect(mergeChatRows(current, const [], complete: false), current);
+    });
+  });
+
+  test('format Postgres {a,b} des accusés', () {
+    final map = {
+      'id': 'x',
+      'company_id': 'c',
+      'sender_id': 's',
+      'created_at': '2026-10-28T09:00:00Z',
+      'updated_at': '2026-10-28T09:00:00Z',
+      'read_by': '{u2,u3}',
+      'delivered_to': '{}',
+    };
+    final message = ChatMessage.fromMap(map);
+    expect(message.readBy, ['u2', 'u3']);
+    expect(message.deliveredTo, isEmpty);
   });
 
   test('« Tous les projets » : regroupement par personne, sans perte', () {

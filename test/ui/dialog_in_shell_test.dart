@@ -69,4 +69,3 @@ void main() {
     expect(find.text('Page Projets'), findsOneWidget);
   });
 }
-

@@ -35,9 +35,10 @@ class SettingsRepository {
     required String userId,
     required String role,
   }) async {
-    await _client.from('profiles').update({
-      'role': role,
-    }).eq('id', userId);
+    await _client.rpc('set_user_role', params: {
+      'p_user_id': userId,
+      'p_role': role,
+    });
   }
 
   Future<void> createUser({

@@ -1,11 +1,12 @@
+import 'package:mdi_build/shared/presentation/module_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/providers/module_refresh_provider.dart';
-import '../../features/chat/presentation/providers/chat_providers.dart';
 import '../../features/projects/presentation/providers/projects_providers.dart';
 import '../../features/projects/presentation/providers/selected_project_provider.dart';
+import 'premium_ui.dart';
 import 'signature_icon.dart';
 import '../../features/projects/presentation/providers/project_scope_provider.dart';
 
@@ -24,12 +25,29 @@ class ProjectWorkspaceScope extends InheritedWidget {
 
 /// The same project context and data refresh action in every module.
 class ProjectWorkspaceToolbar extends ConsumerWidget {
-  const ProjectWorkspaceToolbar({super.key, this.dense = false});
+  const ProjectWorkspaceToolbar({
+    super.key,
+    this.dense = false,
+    this.badges = const {},
+  });
 
   final bool dense;
 
+  /// Pastilles rouges (non-lus du chat…) par projet ; la clé
+  /// [allProjectsKey] porte celle de « Tous les projets ».
+  final Map<String, int> badges;
+
   /// Valeur du choix « Tous les projets ».
-  static const _allProjects = '__all__';
+  static const allProjectsKey = '__all__';
+  static const _allProjects = allProjectsKey;
+
+  static Widget _withBadge(Widget label, int count) => count <= 0
+      ? label
+      : Row(children: [
+          Flexible(child: label),
+          const SizedBox(width: 6),
+          UnreadBubble(count: count),
+        ]);
 
   static const _destinations = [
     ('/dashboard', 'Tableau de bord', Icons.dashboard_outlined),
@@ -105,15 +123,22 @@ class ProjectWorkspaceToolbar extends ConsumerWidget {
                       : 'Choisir un chantier'),
               items: [
                 if (options.isNotEmpty)
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: _allProjects,
-                    child: Text('Tous les projets',
-                        style: TextStyle(fontWeight: FontWeight.w800)),
+                    child: _withBadge(
+                      const Text('Tous les projets',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontWeight: FontWeight.w800)),
+                      badges[_allProjects] ?? 0,
+                    ),
                   ),
                 for (final option in options)
                   DropdownMenuItem(
                     value: option.id,
-                    child: Text(option.name, overflow: TextOverflow.ellipsis),
+                    child: _withBadge(
+                      Text(option.name, overflow: TextOverflow.ellipsis),
+                      badges[option.id] ?? 0,
+                    ),
                   ),
               ],
               onChanged: options.isEmpty
@@ -148,14 +173,7 @@ class ProjectWorkspaceToolbar extends ConsumerWidget {
             enabled: project != null,
             icon: const Icon(Icons.open_in_new),
             style: compactButtonStyle,
-            onSelected: (path) {
-              if (path == '/chat') {
-                ref
-                    .read(chatConversationProvider.notifier)
-                    .open(ChatConversation.project);
-              }
-              context.go(path);
-            },
+            onSelected: context.go,
             itemBuilder: (_) => [
               for (final destination in _destinations)
                 PopupMenuItem(
@@ -170,11 +188,14 @@ class ProjectWorkspaceToolbar extends ConsumerWidget {
                 ),
             ],
           );
-          final addProject = IconButton(
-            tooltip: 'Nouveau projet',
-            style: compactButtonStyle,
-            onPressed: () => context.push('/projects/new'),
-            icon: const Icon(Icons.add_business_outlined),
+          final addProject = ModuleEditGate(
+            module: 'projects',
+            child: IconButton(
+              tooltip: 'Nouveau projet',
+              style: compactButtonStyle,
+              onPressed: () => context.push('/projects/new'),
+              icon: const Icon(Icons.add_business_outlined),
+            ),
           );
           return Row(children: [
             picker,

@@ -13,7 +13,6 @@ import 'package:mdi_build/core/models/project_invoice.dart';
 import 'package:mdi_build/core/models/quantity_item.dart';
 import 'package:mdi_build/features/chat/presentation/providers/chat_providers.dart';
 import 'package:mdi_build/features/checklist/presentation/checklist_page.dart';
-import 'package:mdi_build/features/devis/presentation/devis_list_page.dart';
 import 'package:mdi_build/features/devis/presentation/providers/devis_providers.dart';
 import 'package:mdi_build/features/factures/presentation/invoices_tab.dart';
 import 'package:mdi_build/features/factures/presentation/providers/invoices_providers.dart';
@@ -41,11 +40,11 @@ const _project = Project(
 );
 
 ThemeData _theme() {
-  final palette = appPalettes[AppPaletteId.blueprintClair]!;
+  final palette = appPalettes[AppPaletteId.clair]!;
   return ThemeData(
     useMaterial3: true,
     brightness: palette.brightness,
-    extensions: [resolvePaletteColors(palette, 0)],
+    extensions: [resolvePaletteColors(palette)],
   );
 }
 
@@ -162,14 +161,20 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Métré & Quantitatif : un seul module, deux onglets ($label)',
+    testWidgets('Métré & Devis : un seul module, cinq onglets ($label)',
         (tester) async {
       await _show(tester, const MetreQuantitatifPage(), size);
-      expect(find.text('Métré & Quantitatif'), findsOneWidget);
+      expect(find.text('Métré & Devis'), findsOneWidget);
+      for (final tab in ['Métré', 'Devis', 'Factures']) {
+        expect(find.widgetWithText(Tab, tab), findsOneWidget, reason: tab);
+      }
       expect(find.byType(ProjectWorkspaceToolbar), findsOneWidget);
       await tester.tap(find.widgetWithText(Tab, 'Quantitatif'));
       await tester.pumpAndSettle();
       expect(find.byType(ProjectWorkspaceToolbar), findsOneWidget);
+      // Onglets défilants sur téléphone : on fait venir l'onglet à l'écran.
+      await tester.ensureVisible(find.widgetWithText(Tab, 'Quantités Excel'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Tab, 'Quantités Excel'));
       await tester.pumpAndSettle();
       expect(find.text('Béton de propreté'), findsOneWidget);
@@ -181,7 +186,8 @@ void main() {
 
     testWidgets('Devis & Factures : suivi des encaissements ($label)',
         (tester) async {
-      await _show(tester, const DevisListPage(initialTab: 1), size);
+      await _show(tester,
+          const MetreQuantitatifPage(initialTab: MetreTab.factures), size);
       await tester.scrollUntilVisible(find.textContaining('FAC-2026-001'), 300,
           scrollable: find
               .descendant(
@@ -222,13 +228,12 @@ void main() {
       'ÉTUDES & CHIFFRAGE',
       'CHANTIER',
       'Check-list',
-      'Métré & Quantitatif',
-      'Devis & Factures',
+      'Métré & Devis',
       'Technique',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    // /factures met en évidence « Devis & Factures ».
+    // /factures met en évidence « Métré & Devis ».
     final selected = tester
         .widgetList<Semantics>(find.byType(Semantics))
         .where((s) => s.properties.selected == true);

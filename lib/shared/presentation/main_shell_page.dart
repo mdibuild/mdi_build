@@ -2,7 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/models/role_permissions.dart';
+import '../../core/services/device_token_service.dart';
+import '../../features/settings/presentation/providers/role_permissions_providers.dart';
+import 'module_access.dart';
+
 import '../../app/theme/app_palette_colors.dart';
+import '../../app/theme/module_colors.dart';
 import '../../core/services/live_refresh.dart';
 import '../../core/services/supabase_service.dart';
 import '../../core/providers/module_refresh_provider.dart';
@@ -30,14 +36,14 @@ class MainShellPage extends StatelessWidget {
       [
         ('/dashboard', Icons.space_dashboard_outlined, 'Tableau de bord'),
         ('/projects', Icons.apartment_outlined, 'Projets'),
+        ('/budget', Icons.account_balance_wallet_outlined, 'Budget'),
         ('/checklist', Icons.checklist_rtl_outlined, 'Check-list'),
       ]
     ),
     (
       'Études & chiffrage',
       [
-        ('/metrage', Icons.straighten_outlined, 'Métré & Quantitatif'),
-        ('/devis', Icons.request_quote_outlined, 'Devis & Factures'),
+        ('/metrage', Icons.straighten_outlined, 'Métré & Devis'),
         ('/technique', Icons.engineering_outlined, 'Technique'),
       ]
     ),
@@ -45,8 +51,10 @@ class MainShellPage extends StatelessWidget {
       'Chantier',
       [
         ('/planning', Icons.calendar_month_outlined, 'Planning'),
+        ('/journal', Icons.menu_book_outlined, 'Journal'),
         ('/achats', Icons.shopping_cart_outlined, 'Achats'),
         ('/documents', Icons.folder_outlined, 'Documents'),
+        ('/paye', Icons.payments_outlined, 'Paye'),
       ]
     ),
     (
@@ -69,7 +77,9 @@ class MainShellPage extends StatelessWidget {
   /// Anciennes adresses regroupées dans un module fusionné.
   static const _aliases = {
     '/quantitatif': '/metrage',
-    '/factures': '/devis',
+    '/devis': '/metrage',
+    '/factures': '/metrage',
+    '/situations': '/metrage',
   };
 
   int _currentIndex(String location) {
@@ -107,6 +117,7 @@ class MainShellPage extends StatelessWidget {
       return;
     }
 
+    await DeviceTokenService.unregisterCurrentToken();
     await SupabaseService.client.auth.signOut();
 
     if (!context.mounted) {
@@ -153,15 +164,17 @@ class MainShellPage extends StatelessWidget {
           final content = KeyedSubtree(
             key: _shellContentKey,
             child: LiveRefreshScope(
-              child: PremiumWatermarkBackground(child: child),
+              child: PremiumWatermarkBackground(
+                child: ModuleAccessGate(location: location, child: child),
+              ),
             ),
           );
 
           if (isCompact) {
             return Scaffold(
               drawer: Drawer(
-                width: 236,
-                backgroundColor: colors.surfaceAlt,
+                width: 248,
+                backgroundColor: colors.header,
                 child: SafeArea(
                   child: _NavRailContent(
                     colors: colors,
@@ -180,8 +193,10 @@ class MainShellPage extends StatelessWidget {
                   children: [
                     Builder(
                       builder: (context) => Container(
-                        color: colors.surfaceAlt,
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        // Fondue avec la barre de titre du module, juste
+                        // dessous : un seul bloc bleu nuit.
+                        color: colors.header,
+                        padding: const EdgeInsets.fromLTRB(4, 0, 12, 0),
                         child: Row(
                           children: [
                             Consumer(
@@ -194,8 +209,8 @@ class MainShellPage extends StatelessWidget {
                                     backgroundColor: const Color(0xFFE53935),
                                     label:
                                         Text(unread > 99 ? '99+' : '$unread'),
-                                    child:
-                                        Icon(Icons.menu, color: colors.petrol),
+                                    child: Icon(Icons.menu,
+                                        color: colors.onHeader),
                                   ),
                                   tooltip: unread > 0
                                       ? 'Menu ($unread message(s) non lu(s))'
@@ -205,18 +220,38 @@ class MainShellPage extends StatelessWidget {
                                 );
                               },
                             ),
+                            SignatureIcon(
+                              items[selectedIndex].$2,
+                              size: 24,
+                              color: ModuleColors.forRoute(
+                                  items[selectedIndex].$1),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                items[selectedIndex].$3,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.onHeader
+                                      .withValues(alpha: 0.75),
+                                ),
+                              ),
+                            ),
                             Text(
-                              items[selectedIndex].$3,
+                              'MDI Build',
                               style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: colors.petrol,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w900,
+                                color: colors.yellow,
                               ),
                             ),
                           ],
                         ),
                       ),
                     ),
-                    const Divider(height: 1),
                     Expanded(child: content),
                   ],
                 ),
@@ -228,8 +263,8 @@ class MainShellPage extends StatelessWidget {
             body: Row(
               children: [
                 Container(
-                  width: constraints.maxWidth < 1000 ? 212 : 236,
-                  color: colors.surfaceAlt,
+                  width: constraints.maxWidth < 1000 ? 220 : 244,
+                  color: colors.header,
                   // Protège la barre des encoches / barres système en paysage.
                   child: SafeArea(
                     right: false,
@@ -241,7 +276,7 @@ class MainShellPage extends StatelessWidget {
                     ),
                   ),
                 ),
-                const VerticalDivider(width: 1),
+                Container(width: 3, color: colors.yellow),
                 Expanded(
                   child: SafeArea(
                     left: false,
@@ -259,6 +294,12 @@ class MainShellPage extends StatelessWidget {
   }
 }
 
+bool _isVisible(WidgetRef ref, String route) {
+  final module = moduleKeyForLocation(route);
+  return module == null ||
+      ref.watch(moduleLevelProvider(module)) != PermissionLevel.none;
+}
+
 class _NavRailContent extends ConsumerWidget {
   const _NavRailContent({
     required this.colors,
@@ -274,6 +315,22 @@ class _NavRailContent extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Modules ouverts au rôle de l'utilisateur.
+    final visibleSections = [
+      for (final section in MainShellPage.sections)
+        (
+          section.$1,
+          [
+            for (final item in section.$2)
+              if (_isVisible(ref, item.$1))
+                item
+              // « Métré & Devis » sans le métré : ouvre directement les devis.
+              else if (item.$1 == '/metrage' && _isVisible(ref, '/devis'))
+                ('/devis', item.$2, item.$3),
+          ],
+        ),
+    ].where((section) => section.$2.isNotEmpty);
+
     return Column(
       children: [
         Expanded(
@@ -283,7 +340,7 @@ class _NavRailContent extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _BrandHeader(colors: colors),
-                for (final section in MainShellPage.sections) ...[
+                for (final section in visibleSections) ...[
                   if (section.$1.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(22, 14, 16, 4),
@@ -291,9 +348,9 @@ class _NavRailContent extends ConsumerWidget {
                         section.$1.toUpperCase(),
                         style: TextStyle(
                           fontSize: 10.5,
-                          letterSpacing: 1.1,
-                          fontWeight: FontWeight.w800,
-                          color: colors.textSoft,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w900,
+                          color: colors.yellow.withValues(alpha: 0.9),
                         ),
                       ),
                     )
@@ -302,12 +359,13 @@ class _NavRailContent extends ConsumerWidget {
                       height: 20,
                       indent: 16,
                       endIndent: 16,
-                      color: colors.border,
+                      color: Colors.white.withValues(alpha: 0.14),
                     ),
                   for (final item in section.$2)
                     Consumer(
                       builder: (context, ref, _) => _RailItem(
                         icon: item.$2,
+                        color: ModuleColors.forRoute(item.$1),
                         label: item.$3,
                         selected:
                             MainShellPage.items.indexOf(item) == selectedIndex,
@@ -340,9 +398,12 @@ class _NavRailContent extends ConsumerWidget {
                         .read(moduleRefreshRevisionProvider.notifier)
                         .refresh(),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.petrol,
-                      backgroundColor: colors.surface,
-                      side: BorderSide(color: colors.petrol, width: 1.6),
+                      foregroundColor: Colors.white,
+                      iconColor: Colors.white,
+                      backgroundColor: Colors.white.withValues(alpha: 0.06),
+                      side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.7),
+                          width: 1.6),
                       minimumSize: const Size(0, 46),
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                     ),
@@ -357,9 +418,11 @@ class _NavRailContent extends ConsumerWidget {
                   child: OutlinedButton(
                     onPressed: onLogout,
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.danger,
-                      backgroundColor: colors.surface,
-                      side: BorderSide(color: colors.danger, width: 1.6),
+                      foregroundColor: const Color(0xFFFF8A80),
+                      iconColor: const Color(0xFFFF8A80),
+                      backgroundColor: Colors.white.withValues(alpha: 0.06),
+                      side:
+                          const BorderSide(color: Color(0xFFFF8A80), width: 1.6),
                       minimumSize: const Size(0, 46),
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                     ),
@@ -393,7 +456,7 @@ class _BrandHeader extends StatelessWidget {
             height: 40,
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) =>
-                Icon(Icons.apartment, color: colors.petrol, size: 32),
+                Icon(Icons.apartment, color: colors.yellow, size: 32),
           ),
         ),
         const SizedBox(width: 10),
@@ -404,14 +467,18 @@ class _BrandHeader extends StatelessWidget {
               Text(
                 'MDI Build',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 17,
                   fontWeight: FontWeight.w900,
-                  color: colors.petrol,
+                  color: colors.onHeader,
                 ),
               ),
               Text(
                 'Gestion de chantier',
-                style: TextStyle(fontSize: 11, color: colors.textSoft),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: colors.yellow,
+                ),
               ),
             ],
           ),
@@ -421,11 +488,13 @@ class _BrandHeader extends StatelessWidget {
   }
 }
 
-/// Entrée de menu sobre : icône + libellé. L'entrée active est repérée par
-/// un fond teinté, un trait doré à gauche et un libellé en gras.
+/// Entrée de menu : icône dans la couleur du module + libellé. L'entrée
+/// active est repérée par un fond éclairci, un trait or à gauche et un
+/// libellé en gras.
 class _RailItem extends StatelessWidget {
   const _RailItem({
     required this.icon,
+    required this.color,
     required this.label,
     required this.selected,
     required this.onTap,
@@ -433,6 +502,7 @@ class _RailItem extends StatelessWidget {
   });
 
   final IconData icon;
+  final Color color;
   final String label;
   final bool selected;
   final int badge;
@@ -448,26 +518,30 @@ class _RailItem extends StatelessWidget {
         selected: selected,
         button: true,
         child: Material(
-          color: selected ? colors.petrolSoft : Colors.transparent,
+          color: selected
+              ? Colors.white.withValues(alpha: 0.13)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
+            hoverColor: Colors.white.withValues(alpha: 0.07),
             child: SizedBox(
-              height: 42,
+              height: 44,
               child: Row(
                 children: [
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     width: 4,
-                    height: selected ? 24 : 0,
+                    height: selected ? 28 : 0,
                     decoration: BoxDecoration(
                       color: colors.yellow,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                   const SizedBox(width: 10),
-                  SignatureIcon(icon, size: 30, highlighted: selected),
+                  SignatureIcon(icon,
+                      size: 30, highlighted: selected, color: color),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -475,10 +549,12 @@ class _RailItem extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight:
                             selected ? FontWeight.w800 : FontWeight.w600,
-                        color: selected ? colors.petrol : colors.text,
+                        color: selected
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.82),
                       ),
                     ),
                   ),

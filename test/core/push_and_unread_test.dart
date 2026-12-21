@@ -15,7 +15,8 @@ import 'package:mdi_build/features/chat/presentation/providers/chat_providers.da
 import 'package:mdi_build/features/projects/presentation/providers/current_profile_provider.dart';
 import 'package:mdi_build/shared/presentation/main_shell_page.dart';
 
-ChatMessage _msg(String id, String sender, DateTime at, {String? projectId, String? recipient}) =>
+ChatMessage _msg(String id, String sender, DateTime at,
+        {String? projectId, String? recipient}) =>
     ChatMessage(
       id: id,
       companyId: 'c1',
@@ -36,12 +37,14 @@ void main() {
       expect(routeForPushData({'type': 'chat'}), '/chat');
       expect(routeForPushData({'type': 'achats'}), '/achats');
       expect(routeForPushData({'type': 'planning'}), '/planning');
-      expect(routeForPushData({'type': 'task_deadline', 'taskId': 't1'}), '/planning');
+      expect(routeForPushData({'type': 'task_deadline', 'taskId': 't1'}),
+          '/planning');
       expect(routeForPushData({}), '/dashboard');
       expect(moduleForPushData({'type': 'task_deadline'}), 'planning');
     });
 
-    test('notification touchée avant que l’appli soit prête : traitée ensuite', () async {
+    test('notification touchée avant que l’appli soit prête : traitée ensuite',
+        () async {
       final opened = <Map<String, dynamic>>[];
       PushNavigation.open({'type': 'chat', 'conversation': 'general'});
       PushNavigation.attach((data) async => opened.add(data));
@@ -54,16 +57,20 @@ void main() {
   group('Messages non lus', () {
     final base = DateTime.utc(2026, 10, 18, 10);
     final messages = [
-      _msg('old', 'u2', base.subtract(const Duration(hours: 1))), // avant référence
+      _msg('old', 'u2',
+          base.subtract(const Duration(hours: 1))), // avant référence
       _msg('g1', 'u2', base.add(const Duration(minutes: 1))),
       _msg('g2', 'u2', base.add(const Duration(minutes: 2))),
       _msg('mine', 'u1', base.add(const Duration(minutes: 3))), // le mien
       _msg('p1', 'u2', base.add(const Duration(minutes: 4)), projectId: 'pA'),
-      _msg('priv-moi', 'u2', base.add(const Duration(minutes: 5)), recipient: 'u1'),
-      _msg('priv-autre', 'u2', base.add(const Duration(minutes: 6)), recipient: 'u3'),
+      _msg('priv-moi', 'u2', base.add(const Duration(minutes: 5)),
+          recipient: 'u1'),
+      _msg('priv-autre', 'u2', base.add(const Duration(minutes: 6)),
+          recipient: 'u3'),
     ];
 
-    test('ne compte ni mes messages, ni l’historique, ni les privés des autres', () {
+    test('ne compte ni mes messages, ni l’historique, ni les privés des autres',
+        () {
       final counts = unreadByConversation(
         messages: messages,
         myId: 'u1',
@@ -85,7 +92,8 @@ void main() {
     });
   });
 
-  testWidgets('pastille rouge sur le menu Chat avec le nombre de non-lus', (tester) async {
+  testWidgets('pastille rouge sur le menu Chat avec le nombre de non-lus',
+      (tester) async {
     SharedPreferences.setMockInitialValues({
       'chat_read_baseline': DateTime.utc(2026, 1, 1).microsecondsSinceEpoch,
     });
@@ -96,7 +104,9 @@ void main() {
         ShellRoute(
           builder: (context, state, child) => MainShellPage(child: child),
           routes: [
-            GoRoute(path: '/dashboard', builder: (c, s) => const Scaffold(body: Text('Accueil'))),
+            GoRoute(
+                path: '/dashboard',
+                builder: (c, s) => const Scaffold(body: Text('Accueil'))),
           ],
         ),
       ],
@@ -108,16 +118,21 @@ void main() {
       ProviderScope(
         overrides: [
           currentProfileProvider.overrideWith((ref) async => const AppUser(
-              id: 'u1', companyId: 'c1', email: '', fullName: 'Med', role: UserRole.directeur)),
+              id: 'u1',
+              companyId: 'c1',
+              email: '',
+              fullName: 'Med',
+              role: UserRole.directeur)),
           companyChatMessagesProvider.overrideWith((ref) => Stream.value([
                 _msg('a', 'u2', now),
                 _msg('b', 'u2', now.add(const Duration(minutes: 1))),
-                _msg('c', 'u3', now.add(const Duration(minutes: 2)), projectId: 'pA'),
+                _msg('c', 'u3', now.add(const Duration(minutes: 2)),
+                    projectId: 'pA'),
               ])),
         ],
         child: MaterialApp.router(
           theme: ThemeData(extensions: [
-            resolvePaletteColors(appPalettes[AppPaletteId.blueprintClair]!, 0),
+            resolvePaletteColors(appPalettes[AppPaletteId.clair]!),
           ]),
           routerConfig: router,
         ),

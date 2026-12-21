@@ -58,8 +58,7 @@ class _TaskDependenciesPanelState extends ConsumerState<TaskDependenciesPanel> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content:
-                  Text('Une tâche ne peut pas dépendre d’elle-même.')),
+              content: Text('Une tâche ne peut pas dépendre d’elle-même.')),
         );
       }
       return;

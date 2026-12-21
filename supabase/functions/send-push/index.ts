@@ -59,15 +59,15 @@ Deno.serve(async (req) => {
     let removed = 0;
 
     for (const row of tokens ?? []) {
-      const ok = await sendToToken(serviceAccount, row.fcm_token, {
+      const result = await sendToToken(serviceAccount, row.fcm_token, {
         title,
         body: message,
         data,
       });
 
-      if (ok) {
+      if (result === 'sent') {
         sent++;
-      } else {
+      } else if (result === 'invalid') {
         removed++;
         await admin.from('device_tokens').delete().eq('id', row.id);
       }

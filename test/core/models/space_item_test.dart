@@ -88,8 +88,7 @@ void main() {
       expect(space.netWallArea, space.grossWallArea - 2);
     });
 
-    test('netWallArea never goes negative when openings exceed wall area',
-        () {
+    test('netWallArea never goes negative when openings exceed wall area', () {
       final space = _buildSpace(
         length: 1,
         width: 1,

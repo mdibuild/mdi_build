@@ -330,163 +330,163 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
             PremiumSurfaceCard(
               padding: const EdgeInsets.all(16),
               child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Pilotage',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Pilotage',
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        _ColorChip(
-                          label: _statusLabel(status),
-                          color: statusColor,
-                        ),
-                        const SizedBox(width: 8),
-                        _ColorChip(
-                          label: _priorityLabel(priority),
-                          color: priorityColor,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: status,
-                      decoration: const InputDecoration(
-                        labelText: 'Statut',
-                        prefixIcon: Icon(Icons.flag_outlined),
                       ),
-                      items: const [
-                        DropdownMenuItem(
-                            value: 'brouillon', child: Text('Brouillon')),
-                        DropdownMenuItem(
-                            value: 'a_faire', child: Text('À faire')),
-                        DropdownMenuItem(
-                            value: 'en_cours', child: Text('En cours')),
-                        DropdownMenuItem(
-                            value: 'bloquee', child: Text('Bloquée')),
-                        DropdownMenuItem(
-                            value: 'terminee', child: Text('Terminée')),
-                        DropdownMenuItem(
-                            value: 'annulee', child: Text('Annulée')),
-                        DropdownMenuItem(
-                            value: 'archivee', child: Text('Archivée')),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() => status = value);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: priority,
-                      decoration: const InputDecoration(
-                        labelText: 'Priorité',
-                        prefixIcon: Icon(Icons.priority_high),
+                      _ColorChip(
+                        label: _statusLabel(status),
+                        color: statusColor,
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 'basse', child: Text('Basse')),
-                        DropdownMenuItem(
-                            value: 'normale', child: Text('Normale')),
-                        DropdownMenuItem(value: 'haute', child: Text('Haute')),
-                        DropdownMenuItem(
-                            value: 'urgente', child: Text('Urgente')),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() => priority = value);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    SupplierPickerField(
-                      label: 'Sous-traitant / fournisseur',
-                      value: supplierId,
-                      onChanged: (id, _) => setState(() => supplierId = id),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: progressController,
-                      keyboardType: TextInputType.number,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Avancement (%)',
-                        prefixIcon: Icon(Icons.percent),
+                      const SizedBox(width: 8),
+                      _ColorChip(
+                        label: _priorityLabel(priority),
+                        color: priorityColor,
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: status,
+                    decoration: const InputDecoration(
+                      labelText: 'Statut',
+                      prefixIcon: Icon(Icons.flag_outlined),
                     ),
-                    const SizedBox(height: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Progression visuelle',
-                                style: TextStyle(fontWeight: FontWeight.w600),
-                              ),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'brouillon', child: Text('Brouillon')),
+                      DropdownMenuItem(
+                          value: 'a_faire', child: Text('À faire')),
+                      DropdownMenuItem(
+                          value: 'en_cours', child: Text('En cours')),
+                      DropdownMenuItem(
+                          value: 'bloquee', child: Text('Bloquée')),
+                      DropdownMenuItem(
+                          value: 'terminee', child: Text('Terminée')),
+                      DropdownMenuItem(
+                          value: 'annulee', child: Text('Annulée')),
+                      DropdownMenuItem(
+                          value: 'archivee', child: Text('Archivée')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => status = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: priority,
+                    decoration: const InputDecoration(
+                      labelText: 'Priorité',
+                      prefixIcon: Icon(Icons.priority_high),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'basse', child: Text('Basse')),
+                      DropdownMenuItem(
+                          value: 'normale', child: Text('Normale')),
+                      DropdownMenuItem(value: 'haute', child: Text('Haute')),
+                      DropdownMenuItem(
+                          value: 'urgente', child: Text('Urgente')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => priority = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  SupplierPickerField(
+                    label: 'Sous-traitant / fournisseur',
+                    value: supplierId,
+                    onChanged: (id, _) => setState(() => supplierId = id),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: progressController,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Avancement (%)',
+                      prefixIcon: Icon(Icons.percent),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Progression visuelle',
+                              style: TextStyle(fontWeight: FontWeight.w600),
                             ),
-                            Text('${progressValue.toStringAsFixed(0)} %'),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        LinearProgressIndicator(
-                          value: progressValue / 100,
-                          color: progressColor,
-                          minHeight: 10,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                          ),
+                          Text('${progressValue.toStringAsFixed(0)} %'),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(
+                        value: progressValue / 100,
+                        color: progressColor,
+                        minHeight: 10,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             PremiumSurfaceCard(
               padding: const EdgeInsets.all(16),
               child: Column(
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Planning',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Planning',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: durationController,
-                      readOnly: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Durée prévue (jours)',
-                        prefixIcon: Icon(Icons.timelapse_outlined),
-                        helperText: 'Calcul automatique selon début et fin',
-                      ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: durationController,
+                    readOnly: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Durée prévue (jours)',
+                      prefixIcon: Icon(Icons.timelapse_outlined),
+                      helperText: 'Calcul automatique selon début et fin',
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: plannedStartController,
-                      readOnly: true,
-                      onTap: () => pickDate(plannedStartController),
-                      decoration: const InputDecoration(
-                        labelText: 'Début prévu',
-                        prefixIcon: Icon(Icons.calendar_today_outlined),
-                      ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: plannedStartController,
+                    readOnly: true,
+                    onTap: () => pickDate(plannedStartController),
+                    decoration: const InputDecoration(
+                      labelText: 'Début prévu',
+                      prefixIcon: Icon(Icons.calendar_today_outlined),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: plannedEndController,
-                      readOnly: true,
-                      onTap: () => pickDate(plannedEndController),
-                      decoration: const InputDecoration(
-                        labelText: 'Fin prévue',
-                        prefixIcon: Icon(Icons.event_available_outlined),
-                      ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: plannedEndController,
+                    readOnly: true,
+                    onTap: () => pickDate(plannedEndController),
+                    decoration: const InputDecoration(
+                      labelText: 'Fin prévue',
+                      prefixIcon: Icon(Icons.event_available_outlined),
                     ),
-                  ],
-                ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             PremiumSurfaceCard(

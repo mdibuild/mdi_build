@@ -69,8 +69,6 @@ class ModuleBackButton extends ConsumerWidget {
     return IconButton(
       tooltip: 'Retour',
       icon: const Icon(Icons.arrow_back),
-      // Posé sur la barre de titre bleu nuit : grisé clair quand inactif.
-      disabledColor: Colors.white.withValues(alpha: 0.35),
       onPressed: atHome
           ? null
           : () {

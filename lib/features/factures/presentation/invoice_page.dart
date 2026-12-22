@@ -469,28 +469,46 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
                 ),
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  OutlinedButton.icon(
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final narrow = constraints.maxWidth < 520;
+                  final issue = OutlinedButton.icon(
                     onPressed: () => _pickDate(due: false),
                     icon: const Icon(Icons.event_outlined),
                     label: Text('Émise le ${day.format(_issueDate)}'),
-                  ),
-                  OutlinedButton.icon(
+                  );
+                  final due = OutlinedButton.icon(
                     onPressed: () => _pickDate(due: true),
                     icon: const Icon(Icons.event_available_outlined),
                     label: Text(_dueDate == null
                         ? 'Échéance : à réception'
                         : 'Échéance ${day.format(_dueDate!)}'),
-                  ),
-                  if (_dueDate != null)
-                    TextButton(
-                      onPressed: () => setState(() => _dueDate = null),
-                      child: const Text('Payable à réception'),
-                    ),
-                ],
+                  );
+                  final reset = _dueDate == null
+                      ? null
+                      : TextButton(
+                          onPressed: () => setState(() => _dueDate = null),
+                          child: const Text('Payable à réception'),
+                        );
+                  if (narrow) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        issue,
+                        const SizedBox(height: 10),
+                        due,
+                        if (reset != null)
+                          Align(alignment: Alignment.centerLeft, child: reset),
+                      ],
+                    );
+                  }
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [issue, due, if (reset != null) reset],
+                  );
+                },
               ),
               const SizedBox(height: 12),
               Row(
@@ -498,6 +516,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       initialValue: _status,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'État',
                         prefixIcon: Icon(Icons.flag_outlined),
@@ -507,7 +526,8 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
                             value: 'brouillon', child: Text('Brouillon')),
                         DropdownMenuItem(
                             value: 'emise',
-                            child: Text('Émise (suivi des paiements)')),
+                            child: Text('Émise (suivi des paiements)',
+                                overflow: TextOverflow.ellipsis)),
                         DropdownMenuItem(
                             value: 'annulee', child: Text('Annulée')),
                       ],
@@ -516,7 +536,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
                   ),
                   const SizedBox(width: 12),
                   SizedBox(
-                    width: 120,
+                    width: 96,
                     child: TextField(
                       controller: _taxRate,
                       keyboardType:
@@ -800,6 +820,7 @@ class _LineEditor extends StatelessWidget {
         ]);
         return Column(children: [
           header,
+          const SizedBox(height: 12),
           if (wide)
             Row(children: [
               Expanded(flex: 3, child: field(draft.label, 'Désignation')),

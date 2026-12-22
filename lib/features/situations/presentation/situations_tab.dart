@@ -310,16 +310,12 @@ class _Tiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final columns = (constraints.maxWidth / 220).floor().clamp(1, 5);
-      const gap = 10.0;
-      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [for (final t in tiles) SizedBox(width: width, child: t)],
-      );
-    });
+    return PremiumMetricGrid(
+      minTileWidth: 210,
+      maxColumns: 5,
+      spacing: 10,
+      children: tiles,
+    );
   }
 }
 

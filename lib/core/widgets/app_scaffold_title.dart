@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/presentation/premium_ui.dart';
+
+/// En-tête de module : même bandeau que les autres rubriques (titre,
+/// sous-titre et action principale).
 class AppScaffoldTitle extends StatelessWidget {
   const AppScaffoldTitle({
     super.key,
@@ -14,24 +18,10 @@ class AppScaffoldTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-              if (subtitle != null) Text(subtitle!),
-            ],
-          ),
-        ),
-        if (action != null) action!,
-      ],
+    return PremiumHeroHeader(
+      title: title,
+      subtitle: subtitle ?? '',
+      trailing: action,
     );
   }
 }

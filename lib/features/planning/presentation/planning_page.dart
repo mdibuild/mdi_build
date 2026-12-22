@@ -276,7 +276,6 @@ class _PlanningPageState extends ConsumerState<PlanningPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.palette;
     final projectAsync = ref.watch(selectedProjectProvider);
     final tasksAsync = ref.watch(_planningTasksProvider);
 
@@ -285,12 +284,8 @@ class _PlanningPageState extends ConsumerState<PlanningPage> {
       child: ProjectModuleScaffold(
         appBar: AppBar(
           title: const Text('Planning'),
-          bottom: TabBar(
-            labelColor: colors.yellow,
-            unselectedLabelColor: Colors.white70,
-            indicatorColor: colors.yellow,
-            indicatorWeight: 3,
-            tabs: const [
+          bottom: const TabBar(
+            tabs: [
               Tab(text: 'En cours'),
               Tab(text: 'Archiv\u00e9es'),
             ],
@@ -640,42 +635,16 @@ class _PlanningHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _PremiumBox(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Planning projet',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Projet courant : $projectName',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              ModuleEditGate(
-                module: 'planning',
-                child: ElevatedButton.icon(
-                  onPressed: onCreateTask,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Nouvelle t\u00e2che'),
-                ),
-              ),
-              OutlinedButton.icon(
-                onPressed: onRefresh,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Actualiser'),
-              ),
-            ],
-          ),
-        ],
+    return PremiumHeroHeader(
+      title: 'Planning projet',
+      subtitle: 'Projet courant : $projectName',
+      trailing: ModuleEditGate(
+        module: 'planning',
+        child: ElevatedButton.icon(
+          onPressed: onCreateTask,
+          icon: const Icon(Icons.add),
+          label: const Text('Nouvelle t\u00e2che'),
+        ),
       ),
     );
   }
@@ -918,85 +887,109 @@ class _TaskCard extends ConsumerWidget {
             .firstOrNull
         : null;
 
+    final theme = Theme.of(context);
+    final statusColor = _statusColor(colors, task.status);
+    final done = task.progress >= 100;
+
     return _PremiumBox(
+      onTap: onEdit,
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  task.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      task.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: colors.title,
                       ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      [
+                        if (projectName != null) projectName,
+                        task.lot.isEmpty ? 'Lot non renseign\u00e9' : task.lot,
+                        _dateRangeLabel(task),
+                      ].join(' · '),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ),
-              _Badge(
-                label: _statusLabel(task.status),
-                color: _statusColor(colors, task.status),
+              const SizedBox(width: 10),
+              _Badge(label: _statusLabel(task.status), color: statusColor),
+              PopupMenuButton<String>(
+                tooltip: 'Actions',
+                icon: const Icon(Icons.more_vert_rounded, size: 20),
+                onSelected: (value) {
+                  switch (value) {
+                    case 'edit':
+                      onEdit();
+                    case 'archive':
+                      onToggleArchive();
+                    case 'delete':
+                      onDelete();
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(value: 'edit', child: Text('Modifier')),
+                  PopupMenuItem(
+                    value: 'archive',
+                    child:
+                        Text(task.isArchived ? 'D\u00e9sarchiver' : 'Archiver'),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text('Supprimer',
+                        style: TextStyle(color: colors.danger)),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            [
-              if (projectName != null) projectName,
-              task.lot.isEmpty ? 'Lot non renseign\u00e9' : task.lot,
-            ].join(' · '),
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: (task.progress / 100).clamp(0.0, 1.0),
-              minHeight: 10,
-              color: task.progress >= 100 ? colors.success : colors.petrol,
-              backgroundColor: colors.border,
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: (task.progress / 100).clamp(0.0, 1.0),
+                      minHeight: 6,
+                      color: done ? colors.success : colors.petrol,
+                      backgroundColor: colors.surfaceAlt,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 44,
+                  child: Text(
+                    '${task.progress.toStringAsFixed(0)} %',
+                    textAlign: TextAlign.right,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color:
+                          done ? colors.readable(colors.success) : colors.title,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            '${task.progress.toStringAsFixed(0)}% - ${_dateRangeLabel(task)}',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: onEdit,
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Modifier'),
-              ),
-              OutlinedButton.icon(
-                onPressed: onToggleArchive,
-                icon: Icon(
-                  task.isArchived
-                      ? Icons.unarchive_outlined
-                      : Icons.archive_outlined,
-                  size: 18,
-                ),
-                label: Text(task.isArchived ? 'D\u00e9sarchiver' : 'Archiver'),
-              ),
-              OutlinedButton.icon(
-                onPressed: onDelete,
-                icon:
-                    Icon(Icons.delete_outline, size: 18, color: colors.danger),
-                label: Text(
-                  'Supprimer',
-                  style: TextStyle(color: colors.danger),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: colors.danger),
-                ),
-              ),
-            ],
-          ),
+          const SizedBox(height: 2),
         ],
       ),
     );
@@ -1007,15 +1000,18 @@ class _PremiumBox extends StatelessWidget {
   const _PremiumBox({
     required this.child,
     this.padding = const EdgeInsets.all(16),
+    this.onTap,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return PremiumSurfaceCard(
       padding: padding,
+      onTap: onTap,
       child: child,
     );
   }

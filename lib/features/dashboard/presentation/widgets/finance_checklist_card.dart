@@ -95,22 +95,19 @@ class FinanceChecklistCard extends ConsumerWidget {
       // Tables pas encore créées ou chargement : rien à afficher.
       return const SizedBox.shrink();
     }
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: PremiumSurfaceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            PremiumSectionHeader(
-              title: 'Facturation et check-list',
-              subtitle: project == null
-                  ? 'Choisis un chantier pour suivre ses encaissements'
-                  : 'Encaissements de ${project.name} et choses à faire',
-            ),
-            const SizedBox(height: 16),
-            Wrap(spacing: 12, runSpacing: 12, children: tiles),
-          ],
-        ),
+    return PremiumSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PremiumSectionHeader(
+            title: 'Facturation et check-list',
+            subtitle: project == null
+                ? 'Tous les projets : factures et choses à faire'
+                : 'Encaissements de ${project.name} et choses à faire',
+          ),
+          const SizedBox(height: 14),
+          PremiumMetricGrid(minTileWidth: 200, maxColumns: 3, children: tiles),
+        ],
       ),
     );
   }

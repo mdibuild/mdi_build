@@ -290,7 +290,7 @@ class _MetragePageState extends ConsumerState<MetragePage> {
     return ProjectModuleScaffold(
       appBar: AppBar(title: const Text('Métré')),
       body: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: AdaptiveHeaderColumn(
           children: [
             selectedProjectAsync.when(
@@ -423,9 +423,11 @@ class _MetragePageState extends ConsumerState<MetragePage> {
                             _recordStatusColor(context.palette, item.status);
                         return ExpansionTile(
                           key: ValueKey(item.id),
-                          title: Text('${item.name} • ${item.type.label}'),
+                          title: Text('${item.name} · ${item.type.label}',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600)),
                           subtitle: Text(
-                            '${item.levelName.isEmpty ? 'Sans niveau' : item.levelName} • Sol=${item.floorArea.toStringAsFixed(2)} m² • Murs nets=${item.netWallArea.toStringAsFixed(2)} m²',
+                            '${item.levelName.isEmpty ? 'Sans niveau' : item.levelName} · sol ${_surface(item.floorArea, 'm²')} · murs nets ${_surface(item.netWallArea, 'm²')}',
                           ),
                           trailing: PopupMenuButton<RecordStatus>(
                             tooltip: 'Changer le statut',
@@ -455,19 +457,19 @@ class _MetragePageState extends ConsumerState<MetragePage> {
                               children: [
                                 Chip(
                                     label: Text(
-                                        'Brut murs: ${item.grossWallArea.toStringAsFixed(2)} m²')),
+                                        'Brut murs : ${_surface(item.grossWallArea, 'm²')}')),
                                 Chip(
                                     label: Text(
-                                        'Ouvertures: ${item.openingsArea.toStringAsFixed(2)} m²')),
+                                        'Ouvertures : ${_surface(item.openingsArea, 'm²')}')),
                                 Chip(
                                     label: Text(
-                                        'Net murs: ${item.netWallArea.toStringAsFixed(2)} m²')),
+                                        'Net murs : ${_surface(item.netWallArea, 'm²')}')),
                                 Chip(
                                     label: Text(
-                                        'Plafond: ${item.ceilingArea.toStringAsFixed(2)} m²')),
+                                        'Plafond : ${_surface(item.ceilingArea, 'm²')}')),
                                 Chip(
                                     label: Text(
-                                        'Périmètre: ${item.perimeter.toStringAsFixed(2)} ml')),
+                                        'Périmètre : ${_surface(item.perimeter, 'ml')}')),
                               ],
                             ),
                             const SizedBox(height: 12),
@@ -519,7 +521,7 @@ class _MetragePageState extends ConsumerState<MetragePage> {
                                             WrapCrossAlignment.center,
                                         children: [
                                           Text(
-                                              '${opening.area.toStringAsFixed(2)} m²'),
+                                              _surface(opening.area, 'm²')),
                                           IconButton(
                                             onPressed: () =>
                                                 _openEditOpeningDialog(context,
@@ -554,3 +556,7 @@ class _MetragePageState extends ConsumerState<MetragePage> {
     );
   }
 }
+
+/// « 36,72 m² ».
+String _surface(double value, String unit) =>
+    '${value.toStringAsFixed(2).replaceAll('.', ',')} $unit';

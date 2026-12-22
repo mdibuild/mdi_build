@@ -15,6 +15,7 @@ import 'package:mdi_build/features/chat/presentation/providers/chat_providers.da
 import 'package:mdi_build/features/checklist/presentation/checklist_page.dart';
 import 'package:mdi_build/features/devis/presentation/providers/devis_providers.dart';
 import 'package:mdi_build/features/factures/presentation/invoices_tab.dart';
+import 'package:mdi_build/features/finances/presentation/finances_page.dart';
 import 'package:mdi_build/features/factures/presentation/providers/invoices_providers.dart';
 import 'package:mdi_build/features/metrage/presentation/metre_quantitatif_page.dart';
 import 'package:mdi_build/features/metrage/presentation/providers/spaces_providers.dart';
@@ -161,13 +162,15 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Métré & Devis : un seul module, cinq onglets ($label)',
+    testWidgets('Études & métré : un seul module, quatre onglets ($label)',
         (tester) async {
       await _show(tester, const MetreQuantitatifPage(), size);
-      expect(find.text('Métré & Devis'), findsOneWidget);
-      for (final tab in ['Métré', 'Devis', 'Factures']) {
+      expect(find.text('Études & métré'), findsOneWidget);
+      for (final tab in ['Métré', 'Quantitatif', 'Quantités Excel']) {
         expect(find.widgetWithText(Tab, tab), findsOneWidget, reason: tab);
       }
+      // Les devis et factures sont passés dans « Finances ».
+      expect(find.widgetWithText(Tab, 'Devis'), findsNothing);
       expect(find.byType(ProjectWorkspaceToolbar), findsOneWidget);
       await tester.tap(find.widgetWithText(Tab, 'Quantitatif'));
       await tester.pumpAndSettle();
@@ -184,10 +187,14 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Devis & Factures : suivi des encaissements ($label)',
+    testWidgets('Finances : suivi des encaissements des factures ($label)',
         (tester) async {
       await _show(tester,
-          const MetreQuantitatifPage(initialTab: MetreTab.factures), size);
+          const FinancesPage(initialTab: FinancesTab.factures), size);
+      expect(find.text('Finances'), findsOneWidget);
+      for (final tab in ['Devis', 'Factures', 'Situations']) {
+        expect(find.widgetWithText(Tab, tab), findsOneWidget, reason: tab);
+      }
       await tester.scrollUntilVisible(find.textContaining('FAC-2026-001'), 300,
           scrollable: find
               .descendant(
@@ -224,16 +231,17 @@ void main() {
     ));
     await tester.pumpAndSettle();
     for (final text in [
-      'PILOTAGE',
-      'ÉTUDES & CHIFFRAGE',
-      'CHANTIER',
-      'Check-list',
-      'Métré & Devis',
-      'Technique',
+      'GESTION',
+      'PRODUCTION',
+      'COMMUNICATION',
+      'Projets & dépenses',
+      'Finances',
+      'Études & métré',
+      'Suivi de chantier',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    // /factures met en évidence « Métré & Devis ».
+    // /factures met en évidence « Finances ».
     final selected = tester
         .widgetList<Semantics>(find.byType(Semantics))
         .where((s) => s.properties.selected == true);

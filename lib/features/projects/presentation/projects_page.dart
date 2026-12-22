@@ -5,10 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_palette_colors.dart';
+import '../../../app/theme/app_spacing.dart';
+import '../../../app/theme/module_colors.dart';
+import '../../../shared/presentation/signature_icon.dart';
 import '../../../core/enums/record_status.dart';
 import '../../../core/models/project.dart';
 import '../../../core/providers/module_refresh_provider.dart';
 import '../../../core/services/supabase_service.dart';
+import '../../../core/utils/formatting.dart';
 import '../../../shared/presentation/module_filters.dart';
 import '../../../shared/presentation/premium_ui.dart';
 import 'providers/current_profile_provider.dart';
@@ -172,6 +176,10 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
     if (value == null) {
       return '-';
     }
+    final parsed = DateTime.tryParse(value.toString());
+    if (parsed != null) {
+      return formatDay(parsed);
+    }
 
     final text = value.toString();
     if (text.length >= 10) {
@@ -284,6 +292,260 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
     return colors.petrol;
   }
 
+  /// Fiche d'un chantier : identité, avancement, budget et accès directs.
+  Widget _projectCard(
+      BuildContext context, Map<String, dynamic> row, String? currentId) {
+    final colors = context.palette;
+    final theme = Theme.of(context);
+    final status =
+        RecordStatus.fromDb((row['status'] ?? 'en_cours').toString());
+    final progress = _progressOf(row);
+    final startDate = _dateLabel(row['start_date']);
+    final endDate = _dateLabel(row['end_date']);
+    final isCurrent = currentId == row['id'];
+    final selecting = _selectingProjectId != null;
+    final budgetRaw = row['budget_initial'];
+    final budget =
+        budgetRaw is num ? budgetRaw.toDouble() : double.tryParse('$budgetRaw');
+    final location = _locationLabel(row);
+
+    void open(String route) {
+      if (!selecting) _selectProject(row, route: route);
+    }
+
+    final compactButton = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 38)),
+      padding:
+          const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+      textStyle: WidgetStatePropertyAll(theme.textTheme.labelLarge
+          ?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600)),
+    );
+
+    Widget meta(IconData icon, String label, String value) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: colors.textSoft),
+            const SizedBox(width: 6),
+            Text('$label ', style: theme.textTheme.bodySmall),
+            Flexible(
+              child: Text(
+                value,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.title, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        );
+
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(
+          color: isCurrent ? colors.petrol : colors.border,
+          width: isCurrent ? 1.6 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SignatureIcon(Icons.apartment_rounded,
+                    size: 42, color: ModuleColors.projects),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _projectLabel(row),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700, color: colors.title),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          _clientLabel(row),
+                          if (location != '-' && location.isNotEmpty) location,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                PopupMenuButton<RecordStatus>(
+                  tooltip: 'Changer le statut',
+                  onSelected: (value) =>
+                      _changeProjectStatus(context, ref, row, value),
+                  itemBuilder: (context) => [
+                    for (final value in RecordStatus.values)
+                      PopupMenuItem(value: value, child: Text(value.label)),
+                  ],
+                  child: PremiumStatusBadge(
+                    label: status.label,
+                    backgroundColor: _statusBg(status.dbValue),
+                    foregroundColor: _statusFg(status.dbValue),
+                    icon: Icons.expand_more,
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Plus d’actions',
+                  icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'edit':
+                        context.push('/projects/new',
+                            extra: Project.fromMap(row));
+                      case 'select':
+                        if (!selecting) _selectProject(row);
+                      case 'delete':
+                        _deleteProject(context, ref, row);
+                      default:
+                        open(value);
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    if (!isCurrent)
+                      const PopupMenuItem(
+                          value: 'select',
+                          child: Text('Choisir pour travailler')),
+                    const PopupMenuItem(value: 'edit', child: Text('Modifier')),
+                    const PopupMenuDivider(),
+                    for (final entry in const [
+                      ('/documents', 'Documents'),
+                      ('/reports', 'Rapports'),
+                      ('/metrage', 'Métré'),
+                      ('/quantitatif', 'Quantitatif'),
+                      ('/budget', 'Budget & rentabilité'),
+                    ])
+                      PopupMenuItem(value: entry.$1, child: Text(entry.$2)),
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Supprimer',
+                          style: TextStyle(color: colors.danger)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (isCurrent) ...[
+                    const SizedBox(height: 10),
+                    PremiumStatusBadge(
+                      label: 'Projet courant',
+                      icon: Icons.check_circle_rounded,
+                      backgroundColor: colors.petrolSoft,
+                      foregroundColor: colors.petrol,
+                    ),
+                  ],
+                  if (row['client_id'] != null) ...[
+                    const SizedBox(height: 8),
+                    PartyContactChips.client(row['client_id'].toString()),
+                  ],
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('Avancement',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: colors.text)),
+                      ),
+                      Text(
+                        '${(progress * 100).round()} %',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: progress >= 0.8
+                              ? colors.readable(colors.success)
+                              : colors.petrol,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 7,
+                      backgroundColor: colors.surfaceAlt,
+                      color: progress >= 0.8 ? colors.success : colors.petrol,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 18,
+                    runSpacing: 6,
+                    children: [
+                      meta(
+                          Icons.account_balance_wallet_outlined,
+                          'Budget',
+                          budget == null || budget <= 0
+                              ? '—'
+                              : formatAmount(budget)),
+                      meta(
+                          Icons.date_range_outlined,
+                          'Période',
+                          startDate == '-' && endDate == '-'
+                              ? 'non planifiée'
+                              : '$startDate → $endDate'),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Divider(height: 1, color: colors.border),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        style: compactButton,
+                        onPressed: selecting ? null : () => open('/dashboard'),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: const Text('Ouvrir le chantier'),
+                      ),
+                      for (final entry in const [
+                        (
+                          '/planning',
+                          'Planning',
+                          Icons.calendar_month_outlined
+                        ),
+                        ('/devis', 'Devis', Icons.request_quote_outlined),
+                        ('/achats', 'Achats', Icons.shopping_cart_outlined),
+                      ])
+                        OutlinedButton.icon(
+                          style: compactButton,
+                          onPressed: selecting ? null : () => open(entry.$1),
+                          icon: Icon(entry.$3, size: 18),
+                          label: Text(entry.$2),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentProjectAsync = ref.watch(selectedProjectProvider);
@@ -318,11 +580,6 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
                             icon: const Icon(Icons.add),
                             label: const Text('Nouveau projet'),
                           ),
-                        ),
-                        ElevatedButton.icon(
-                          onPressed: () => context.go('/planning'),
-                          icon: const Icon(Icons.calendar_month_outlined),
-                          label: const Text('Planning'),
                         ),
                       ],
                     ),
@@ -364,241 +621,39 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  PremiumSurfaceCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        PremiumSectionHeader(
-                          title: 'Chantiers',
-                          subtitle: '${filtered.length} résultat(s)',
-                        ),
-                        const SizedBox(height: 16),
-                        if (filtered.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 24),
-                            child: Center(
-                              child: Text('Aucun projet pour ce filtre.'),
-                            ),
-                          )
-                        else
-                          ...filtered.map((row) {
-                            final status =
-                                (row['status'] ?? 'en cours').toString();
-                            final progress = _progressOf(row);
-                            final startDate = _dateLabel(row['start_date']);
-                            final endDate = _dateLabel(row['end_date']);
-                            final isCurrent = currentProject?.id == row['id'];
-                            final selecting = _selectingProjectId != null;
-
-                            return Container(
+                  if (filtered.isEmpty)
+                    const PremiumSurfaceCard(
+                      child: PremiumEmptyState(
+                        icon: Icons.apartment_outlined,
+                        title: 'Aucun projet pour ce filtre.',
+                        message: 'Modifiez la recherche ou le statut.',
+                      ),
+                    )
+                  else
+                    LayoutBuilder(builder: (context, constraints) {
+                      const gap = 14.0;
+                      final columns = constraints.maxWidth >= 1500
+                          ? 3
+                          : constraints.maxWidth >= 900
+                              ? 2
+                              : 1;
+                      final width =
+                          (constraints.maxWidth - gap * (columns - 1)) /
+                              columns;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: [
+                          for (final row in filtered)
+                            SizedBox(
                               key: ValueKey(row['id']),
-                              margin: const EdgeInsets.only(bottom: 14),
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: context.palette.surfaceAlt,
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(
-                                  color: isCurrent
-                                      ? context.palette.petrol
-                                      : context.palette.border,
-                                  width: isCurrent ? 2 : 1,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          _projectLabel(row),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w900,
-                                              ),
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Modifier',
-                                        icon: const Icon(Icons.edit_outlined),
-                                        onPressed: () => context.push(
-                                          '/projects/new',
-                                          extra: Project.fromMap(row),
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Supprimer',
-                                        icon: Icon(
-                                          Icons.delete_outline,
-                                          color: context.palette.danger,
-                                        ),
-                                        onPressed: () =>
-                                            _deleteProject(context, ref, row),
-                                      ),
-                                      PopupMenuButton<RecordStatus>(
-                                        tooltip: 'Changer le statut',
-                                        onSelected: (value) =>
-                                            _changeProjectStatus(
-                                                context, ref, row, value),
-                                        itemBuilder: (context) => [
-                                          for (final value
-                                              in RecordStatus.values)
-                                            PopupMenuItem(
-                                              value: value,
-                                              child: Text(value.label),
-                                            ),
-                                        ],
-                                        child: PremiumStatusBadge(
-                                          label: status,
-                                          backgroundColor: _statusBg(status),
-                                          foregroundColor: _statusFg(status),
-                                          icon: Icons.expand_more,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  if (isCurrent) ...[
-                                    Chip(
-                                      avatar: Icon(Icons.check_circle_outline,
-                                          color: context.palette.petrol,
-                                          size: 18),
-                                      label: const Text('Projet courant'),
-                                    ),
-                                    const SizedBox(height: 10),
-                                  ],
-                                  PremiumInfoLine(
-                                    label: 'Client',
-                                    value: _clientLabel(row),
-                                  ),
-                                  if (row['client_id'] != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: PartyContactChips.client(
-                                          row['client_id'].toString()),
-                                    ),
-                                  const SizedBox(height: 10),
-                                  PremiumInfoLine(
-                                    label: 'Lieu',
-                                    value: _locationLabel(row),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  PremiumInfoLine(
-                                    label: 'Période',
-                                    value: '$startDate → $endDate',
-                                  ),
-                                  const SizedBox(height: 14),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(999),
-                                    child: LinearProgressIndicator(
-                                      value: progress,
-                                      minHeight: 12,
-                                      backgroundColor: context.palette.border,
-                                      color: progress >= 0.8
-                                          ? context.palette.success
-                                          : context.palette.petrol,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    '${(progress * 100).round()}% d’avancement',
-                                    style:
-                                        Theme.of(context).textTheme.bodyMedium,
-                                  ),
-                                  const SizedBox(height: 14),
-                                  PremiumActionRow(
-                                    children: [
-                                      FilledButton.icon(
-                                        onPressed: selecting
-                                            ? null
-                                            : () => _selectProject(row,
-                                                route: '/dashboard'),
-                                        icon: const Icon(Icons.open_in_new),
-                                        label: const Text('Ouvrir le chantier'),
-                                      ),
-                                      OutlinedButton.icon(
-                                        onPressed: selecting || isCurrent
-                                            ? null
-                                            : () => _selectProject(row),
-                                        icon: const Icon(
-                                            Icons.check_circle_outline),
-                                        label: Text(isCurrent
-                                            ? 'Projet sélectionné'
-                                            : 'Choisir pour travailler'),
-                                      ),
-                                      FilledButton.icon(
-                                        onPressed: selecting
-                                            ? null
-                                            : () => _selectProject(row,
-                                                route: '/planning'),
-                                        icon: const Icon(
-                                            Icons.calendar_month_outlined),
-                                        label: const Text('Planning'),
-                                      ),
-                                      ElevatedButton.icon(
-                                        onPressed: selecting
-                                            ? null
-                                            : () => _selectProject(row,
-                                                route: '/reports'),
-                                        icon: const Icon(
-                                            Icons.description_outlined),
-                                        label: const Text('Rapports'),
-                                      ),
-                                      OutlinedButton.icon(
-                                        onPressed: selecting
-                                            ? null
-                                            : () => _selectProject(row,
-                                                route: '/documents'),
-                                        icon: const Icon(Icons.folder_outlined),
-                                        label: const Text('Documents'),
-                                      ),
-                                      OutlinedButton.icon(
-                                        onPressed: selecting
-                                            ? null
-                                            : () => _selectProject(row,
-                                                route: '/achats'),
-                                        icon: const Icon(
-                                            Icons.shopping_cart_outlined),
-                                        label: const Text('Achats'),
-                                      ),
-                                      OutlinedButton.icon(
-                                        onPressed: selecting
-                                            ? null
-                                            : () => _selectProject(row,
-                                                route: '/metrage'),
-                                        icon: const Icon(
-                                            Icons.straighten_outlined),
-                                        label: const Text('Métré'),
-                                      ),
-                                      OutlinedButton.icon(
-                                        onPressed: selecting
-                                            ? null
-                                            : () => _selectProject(row,
-                                                route: '/quantitatif'),
-                                        icon: const Icon(
-                                            Icons.table_chart_outlined),
-                                        label: const Text('Quantitatif'),
-                                      ),
-                                      OutlinedButton.icon(
-                                        onPressed: selecting
-                                            ? null
-                                            : () => _selectProject(row,
-                                                route: '/devis'),
-                                        icon: const Icon(
-                                            Icons.request_quote_outlined),
-                                        label: const Text('Devis'),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
-                      ],
-                    ),
-                  ),
+                              width: width,
+                              child: _projectCard(
+                                  context, row, currentProject?.id),
+                            ),
+                        ],
+                      );
+                    }),
                   const SizedBox(height: 24),
                 ],
               );

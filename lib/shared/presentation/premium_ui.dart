@@ -4,32 +4,23 @@ import '../../app/theme/app_palette_colors.dart';
 import '../../app/theme/app_spacing.dart';
 import 'signature_icon.dart';
 
-const _premiumCardShadow = [
-  BoxShadow(
-    color: Color(0x0A000000),
-    blurRadius: 4,
-    offset: Offset(0, 2),
-  ),
-  BoxShadow(
-    color: Color(0x14000000),
-    blurRadius: 24,
-    offset: Offset(0, 14),
-  ),
-];
+/// Ombre très légère des cartes (mode clair) : la carte se détache du fond
+/// sans effet de relief appuyé.
+List<BoxShadow> premiumCardShadow(AppPaletteColors colors,
+        {bool raised = false}) =>
+    colors.isDark
+        ? const []
+        : [
+            BoxShadow(
+              color: const Color(0xFF0C1A26)
+                  .withValues(alpha: raised ? 0.08 : 0.04),
+              blurRadius: raised ? 18 : 3,
+              offset: Offset(0, raised ? 6 : 1),
+            ),
+          ];
 
-const _premiumCardShadowHovered = [
-  BoxShadow(
-    color: Color(0x0C000000),
-    blurRadius: 6,
-    offset: Offset(0, 3),
-  ),
-  BoxShadow(
-    color: Color(0x1C000000),
-    blurRadius: 30,
-    offset: Offset(0, 18),
-  ),
-];
-
+/// Carte de contenu : fond blanc, fin liseré, arrondi régulier. Cliquable
+/// si [onTap] est fourni (survol souligné, curseur main, clavier).
 class PremiumSurfaceCard extends StatefulWidget {
   const PremiumSurfaceCard({
     super.key,
@@ -54,52 +45,46 @@ class _PremiumSurfaceCardState extends State<PremiumSurfaceCard> {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+    final radius = BorderRadius.circular(AppRadius.card);
+    final hovered = _hovered && widget.onTap != null;
 
     final content = AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
+      duration: const Duration(milliseconds: 140),
       curve: Curves.easeOut,
       margin: widget.margin,
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderRadius: radius,
         border: Border.all(
-          color: colors.border,
-          width: 1.2,
+          color: hovered ? colors.borderStrong : colors.border,
         ),
-        boxShadow: _hovered ? _premiumCardShadowHovered : _premiumCardShadow,
+        boxShadow: premiumCardShadow(colors, raised: hovered),
       ),
-      transform:
-          _hovered ? Matrix4.translationValues(0, -2, 0) : Matrix4.identity(),
       child: Material(
         type: MaterialType.transparency,
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderRadius: radius,
         clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: widget.padding,
-          child: widget.child,
-        ),
+        child: widget.onTap == null
+            ? Padding(padding: widget.padding, child: widget.child)
+            : InkWell(
+                onTap: widget.onTap,
+                onHover: (value) => setState(() => _hovered = value),
+                hoverColor: Colors.transparent,
+                child: Padding(padding: widget.padding, child: widget.child),
+              ),
       ),
     );
 
-    if (widget.onTap == null) {
-      return content;
-    }
-
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: content,
-      ),
-    );
+    return content;
   }
 }
 
-/// Couleur du texte posé sur le bandeau d'en-tête bleu nuit.
+/// Couleur du texte posé sur le bandeau d'en-tête bleu pétrole.
 Color heroForeground(BuildContext context) => context.palette.onHeader;
 
+/// Bandeau de synthèse d'un écran (devis, facture, liste…) : fond bleu
+/// pétrole de la marque, quadrillage de plan très discret, titre, sous-titre
+/// et actions. Sobre et compact.
 class PremiumHeroHeader extends StatelessWidget {
   const PremiumHeroHeader({
     super.key,
@@ -116,69 +101,57 @@ class PremiumHeroHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.palette;
     final foreground = heroForeground(context);
+    final theme = Theme.of(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 900;
+        final compact = constraints.maxWidth < 760;
+
+        final texts = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 26,
+              height: 3,
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: colors.yellow,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                color: foreground,
+                fontSize: compact ? 19 : 21,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text(
+                subtitle,
+                maxLines: compact ? 3 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: foreground.withValues(alpha: 0.78),
+                ),
+              ),
+            ],
+          ],
+        );
 
         final content = Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+          padding: EdgeInsets.fromLTRB(
+              compact ? 18 : 24, compact ? 18 : 20, compact ? 18 : 24, 20),
           child: compact
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          // Logo MDI Build.
-                          child: Image.asset(
-                            'assets/images/logo.png',
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium
-                                    ?.copyWith(
-                                      color: foreground,
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 22,
-                                    ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                subtitle,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(
-                                      color: foreground.withValues(alpha: 0.88),
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                    texts,
                     if (trailing != null) ...[
                       const SizedBox(height: 16),
                       Align(
@@ -189,120 +162,40 @@ class PremiumHeroHeader extends StatelessWidget {
                   ],
                 )
               : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 62,
-                      height: 62,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      // Logo MDI Build.
-                      child: Image.asset(
-                        'assets/images/logo.png',
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineMedium
-                                ?.copyWith(
-                                  color: foreground,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            subtitle,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(
-                                  color: foreground.withValues(alpha: 0.88),
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    Expanded(child: texts),
                     if (trailing != null) ...[
-                      const SizedBox(width: 12),
-                      Flexible(child: _HeroActionsTheme(child: trailing!)),
+                      const SizedBox(width: 20),
+                      Flexible(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: _HeroActionsTheme(child: trailing!),
+                        ),
+                      ),
                     ],
                   ],
                 ),
         );
 
-        // Bandeau bleu nuit, trait or en bas, et deux formes décoratives
-        // (cercle et losange) qui donnent du relief sans gêner la lecture.
         return Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.card + 4),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [colors.header, colors.headerAlt],
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.18),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
           ),
           child: Stack(
             children: [
-              Positioned(
-                right: -50,
-                top: -70,
-                child: Container(
-                  width: 200,
-                  height: 200,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: colors.yellow.withValues(alpha: 0.22),
-                      width: 18,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 120,
-                bottom: -36,
-                child: Transform.rotate(
-                  angle: 0.785398,
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.06),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: BlueprintGridPainter()),
                 ),
               ),
               content,
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(height: 4, color: colors.yellow),
-              ),
             ],
           ),
         );
@@ -311,9 +204,43 @@ class PremiumHeroHeader extends StatelessWidget {
   }
 }
 
-/// Adapte les boutons posés sur le fond couleur de marque de l'en-tête :
-/// action principale en jaune de marque, action secondaire en contour blanc,
-/// pour qu'elles restent bien visibles et lisibles.
+/// Quadrillage de plan très discret (rappel du logo), plus visible vers la
+/// droite, pour les bandeaux bleu pétrole.
+class BlueprintGridPainter extends CustomPainter {
+  const BlueprintGridPainter({this.step = 28, this.opacity = 0.07});
+
+  final double step;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final paint = Paint()
+      ..strokeWidth = 1
+      ..shader = LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [
+          Colors.white.withValues(alpha: 0),
+          Colors.white.withValues(alpha: opacity),
+        ],
+        stops: const [0.35, 1],
+      ).createShader(rect);
+    for (var x = size.width; x > 0; x -= step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+    for (var y = step; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(BlueprintGridPainter oldDelegate) =>
+      oldDelegate.step != step || oldDelegate.opacity != opacity;
+}
+
+/// Adapte les boutons posés sur le fond bleu pétrole de l'en-tête : action
+/// principale en or de la marque, action secondaire en contour blanc.
 class _HeroActionsTheme extends StatelessWidget {
   const _HeroActionsTheme({required this.child});
 
@@ -323,13 +250,7 @@ class _HeroActionsTheme extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.palette;
-    final onHighlight =
-        ThemeData.estimateBrightnessForColor(colors.yellow) == Brightness.light
-            ? (ThemeData.estimateBrightnessForColor(colors.petrol) ==
-                    Brightness.dark
-                ? colors.petrol
-                : const Color(0xFF14232A))
-            : Colors.white;
+    const onHighlight = Color(0xFF0A1F2C);
 
     Color? disabledOr(Set<WidgetState> states, Color color) =>
         states.contains(WidgetState.disabled)
@@ -340,7 +261,7 @@ class _HeroActionsTheme extends StatelessWidget {
         (theme.elevatedButtonTheme.style ?? const ButtonStyle()).copyWith(
       backgroundColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.disabled)
-            ? Colors.white.withValues(alpha: 0.22)
+            ? Colors.white.withValues(alpha: 0.18)
             : colors.yellow,
       ),
       foregroundColor:
@@ -348,25 +269,26 @@ class _HeroActionsTheme extends StatelessWidget {
       iconColor:
           WidgetStateProperty.resolveWith((s) => disabledOr(s, onHighlight)),
       overlayColor: WidgetStatePropertyAll(
-        onHighlight.withValues(alpha: 0.10),
+        onHighlight.withValues(alpha: 0.08),
       ),
-      shadowColor: WidgetStatePropertyAll(
-        Colors.black.withValues(alpha: 0.25),
-      ),
+      side: const WidgetStatePropertyAll(BorderSide.none),
     );
 
     final secondary =
         (theme.outlinedButtonTheme.style ?? const ButtonStyle()).copyWith(
-      backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+      backgroundColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.hovered)
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.white.withValues(alpha: 0.04)),
       foregroundColor:
           WidgetStateProperty.resolveWith((s) => disabledOr(s, Colors.white)),
       iconColor:
           WidgetStateProperty.resolveWith((s) => disabledOr(s, Colors.white)),
       side: WidgetStatePropertyAll(
-        BorderSide(color: Colors.white.withValues(alpha: 0.85), width: 1.4),
+        BorderSide(color: Colors.white.withValues(alpha: 0.45)),
       ),
       overlayColor: WidgetStatePropertyAll(
-        Colors.white.withValues(alpha: 0.12),
+        Colors.white.withValues(alpha: 0.10),
       ),
     );
 
@@ -378,8 +300,18 @@ class _HeroActionsTheme extends StatelessWidget {
         textButtonTheme: TextButtonThemeData(
           style: TextButton.styleFrom(foregroundColor: Colors.white),
         ),
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(foregroundColor: Colors.white),
+        ),
+        textTheme: theme.textTheme.apply(
+          bodyColor: Colors.white,
+          displayColor: Colors.white,
+        ),
       ),
-      child: child,
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(color: Colors.white),
+        child: child,
+      ),
     );
   }
 }
@@ -445,6 +377,25 @@ class AdaptiveHeaderLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        // Téléphone : la page défile d'un seul tenant (en-tête puis liste),
+        // au lieu d'un en-tête tronqué qui défile à part.
+        if (header.isNotEmpty &&
+            constraints.maxHeight.isFinite &&
+            constraints.maxWidth < AppBreakpoints.compact) {
+          return NestedScrollView(
+            headerSliverBuilder: (context, _) => [
+              SliverToBoxAdapter(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [...header, SizedBox(height: spacing)],
+                ),
+              ),
+            ],
+            body: body,
+          );
+        }
+
         final maxHeader = constraints.maxHeight.isFinite
             ? constraints.maxHeight * maxHeaderFraction
             : double.infinity;
@@ -471,6 +422,8 @@ class AdaptiveHeaderLayout extends StatelessWidget {
   }
 }
 
+/// Titre de section dans une carte : titre net, sous-titre discret,
+/// action facultative à droite.
 class PremiumSectionHeader extends StatelessWidget {
   const PremiumSectionHeader({
     super.key,
@@ -486,60 +439,87 @@ class PremiumSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
+    final theme = Theme.of(context);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // Repère de section : barre or + barre de la couleur d'action.
-        Padding(
-          padding: const EdgeInsets.only(top: 3, right: 10),
-          child: Column(children: [
-            Container(
-              width: 5,
-              height: 14,
-              decoration: BoxDecoration(
-                color: colors.yellow,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(3)),
-              ),
-            ),
-            Container(
-              width: 5,
-              height: 10,
-              decoration: BoxDecoration(
-                color: colors.petrol,
-                borderRadius:
-                    const BorderRadius.vertical(bottom: Radius.circular(3)),
-              ),
-            ),
-          ]),
-        ),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 title,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w900,
-                    ),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w700,
+                  color: colors.title,
+                ),
               ),
               if (subtitle != null) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                   subtitle!,
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.textSoft,
+                    fontSize: 13.5,
+                  ),
                 ),
               ],
             ],
           ),
         ),
-        if (trailing != null) trailing!,
+        if (trailing != null) ...[
+          const SizedBox(width: 12),
+          trailing!,
+        ],
       ],
     );
   }
 }
 
-class PremiumMetricTile extends StatelessWidget {
+/// Indicateur chiffré (KPI) : pictogramme teinté, libellé discret, valeur
+/// en grand. Cliquable si [onTap] est fourni.
+/// Grille d'indicateurs : les tuiles se partagent toute la largeur, en
+/// colonnes égales (2 sur téléphone, jusqu'à [maxColumns] sur grand écran).
+class PremiumMetricGrid extends StatelessWidget {
+  const PremiumMetricGrid({
+    super.key,
+    required this.children,
+    this.minTileWidth = 200,
+    this.maxColumns = 6,
+    this.spacing = 12,
+  });
+
+  final List<Widget> children;
+  final double minTileWidth;
+  final int maxColumns;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final fit = ((width + spacing) / (minTileWidth + spacing)).floor();
+      final columns = fit.clamp(width < 520 ? 2 : 1, maxColumns).clamp(
+            1,
+            children.length,
+          );
+      final tile = (width - spacing * (columns - 1)) / columns;
+      return Wrap(
+        spacing: spacing,
+        runSpacing: spacing,
+        children: [
+          for (final child in children) SizedBox(width: tile, child: child),
+        ],
+      );
+    });
+  }
+}
+
+class PremiumMetricTile extends StatefulWidget {
   const PremiumMetricTile({
     super.key,
     required this.label,
@@ -547,88 +527,143 @@ class PremiumMetricTile extends StatelessWidget {
     required this.icon,
     this.onTap,
     this.color,
+    this.width = 188,
+    this.caption,
   });
 
   final String label;
   final String value;
   final IconData icon;
 
-  /// Couleur de la tuile (icône et liseré) ; couleur d'action par défaut.
+  /// Couleur de l'indicateur (pictogramme) ; couleur d'action par défaut.
   final Color? color;
 
   /// Si fourni, la tuile devient cliquable (navigation ou action).
-  /// Laissé nul, la tuile reste purement informative comme avant.
   final VoidCallback? onTap;
+
+  /// Largeur fixe (rangées qui passent à la ligne) ; null : toute la place.
+  final double? width;
+
+  /// Précision sous la valeur (évolution, période…).
+  final String? caption;
+
+  @override
+  State<PremiumMetricTile> createState() => _PremiumMetricTileState();
+}
+
+class _PremiumMetricTileState extends State<PremiumMetricTile> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
-    final tone = color ?? colors.petrol;
+    final theme = Theme.of(context);
+    final tone = widget.color ?? colors.petrol;
+    final radius = BorderRadius.circular(AppRadius.tile);
+    final hovered = _hovered && widget.onTap != null;
 
-    final decoration = BoxDecoration(
-      color: colors.surface,
-      borderRadius: BorderRadius.circular(AppRadius.tile),
-      border: Border.all(color: tone.withValues(alpha: 0.55), width: 1.5),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: colors.isDark ? 0.25 : 0.06),
-          blurRadius: 10,
-          offset: const Offset(0, 4),
-        ),
-      ],
-    );
+    final chevron = Icon(Icons.chevron_right,
+        size: 18,
+        color:
+            hovered ? colors.petrol : colors.textSoft.withValues(alpha: 0.6));
 
-    final content = Row(
-      children: [
-        SignatureIcon(icon, size: 42, color: tone),
-        const SizedBox(width: 12),
-        Expanded(
+    Widget texts() => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: colors.textSoft,
+              ),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                widget.value,
+                maxLines: 1,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: colors.title,
+                  letterSpacing: -0.4,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            if (widget.caption != null)
+              Text(
+                widget.caption!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+              ),
+          ],
+        );
+
+    // Tuile étroite (téléphone, 2 colonnes) : pictogramme au-dessus.
+    final content = LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxWidth < 210) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                value,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: colors.title,
-                      fontWeight: FontWeight.w900,
-                    ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
+              Row(children: [
+                SignatureIcon(widget.icon, size: 32, color: tone),
+                const Spacer(),
+                if (widget.onTap != null) chevron,
+              ]),
+              const SizedBox(height: 10),
+              texts(),
             ],
           ),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            SignatureIcon(widget.icon, size: 38, color: tone),
+            const SizedBox(width: 12),
+            Expanded(child: texts()),
+            if (widget.onTap != null) chevron,
+          ],
         ),
-      ],
-    );
-
-    if (onTap == null) {
-      return Container(
-        width: 165,
-        padding: const EdgeInsets.all(16),
-        decoration: decoration,
-        child: content,
       );
-    }
+    });
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.tile),
-        child: Ink(
-          width: 165,
-          padding: const EdgeInsets.all(16),
-          decoration: decoration,
-          child: content,
+    return SizedBox(
+      width: widget.width,
+      child: Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side:
+              BorderSide(color: hovered ? colors.borderStrong : colors.border),
         ),
+        clipBehavior: Clip.antiAlias,
+        child: widget.onTap == null
+            ? content
+            : InkWell(
+                onTap: widget.onTap,
+                onHover: (value) => setState(() => _hovered = value),
+                hoverColor: colors.surfaceAlt.withValues(alpha: 0.6),
+                child: content,
+              ),
       ),
     );
   }
 }
 
+/// Pastille de statut : fond teinté, texte de la couleur du statut.
 class PremiumStatusBadge extends StatelessWidget {
   const PremiumStatusBadge({
     super.key,
@@ -646,26 +681,26 @@ class PremiumStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: foregroundColor, width: 1.8),
+        border: Border.all(color: foregroundColor.withValues(alpha: 0.28)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 17, color: foregroundColor),
-            const SizedBox(width: 8),
+            Icon(icon, size: 14, color: foregroundColor),
+            const SizedBox(width: 6),
           ],
           Text(
             label,
             style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
               color: foregroundColor,
-              letterSpacing: 0.1,
+              height: 1.2,
             ),
           ),
         ],
@@ -692,6 +727,8 @@ class PremiumActionRow extends StatelessWidget {
   }
 }
 
+/// Information « libellé : valeur » (fiches) : libellé discret au-dessus,
+/// valeur bien lisible.
 class PremiumInfoLine extends StatelessWidget {
   const PremiumInfoLine({
     super.key,
@@ -705,26 +742,90 @@ class PremiumInfoLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.palette;
-    final safeValue = value.trim().isEmpty ? '-' : value.trim();
+    final safeValue = value.trim().isEmpty ? '—' : value.trim();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: colors.text,
-                fontWeight: FontWeight.w800,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colors.textSoft,
+                fontWeight: FontWeight.w500,
               ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Text(
           safeValue,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colors.textSoft,
+                color: colors.title,
+                fontWeight: FontWeight.w600,
               ),
         ),
       ],
+    );
+  }
+}
+
+/// État vide ou message d'information au centre d'une zone : pictogramme,
+/// titre, explication et action facultative.
+class PremiumEmptyState extends StatelessWidget {
+  const PremiumEmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+    this.action,
+    this.color,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? message;
+  final Widget? action;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    final theme = Theme.of(context);
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SignatureIcon(icon, size: 52, color: color ?? colors.textSoft),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium,
+          ),
+          if (message != null) ...[
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Text(
+                message!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: colors.textSoft),
+              ),
+            ),
+          ],
+          if (action != null) ...[
+            const SizedBox(height: 18),
+            action!,
+          ],
+        ],
+      ),
+    );
+    // Dans une zone de hauteur limitée (petit écran), le message défile
+    // au lieu de déborder.
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.hasBoundedHeight
+          ? SingleChildScrollView(primary: false, child: content)
+          : content,
     );
   }
 }
@@ -750,7 +851,7 @@ class AdaptiveHeaderColumn extends StatelessWidget {
   const AdaptiveHeaderColumn({
     super.key,
     required this.children,
-    this.crossAxisAlignment = CrossAxisAlignment.center,
+    this.crossAxisAlignment = CrossAxisAlignment.stretch,
     this.maxHeaderFraction = 0.45,
   }) : assert(children.length > 0);
 
@@ -769,6 +870,25 @@ class AdaptiveHeaderColumn extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        // Téléphone : la page défile d'un seul tenant (en-tête puis liste),
+        // au lieu d'un en-tête tronqué qui défile à part.
+        if (header.isNotEmpty &&
+            constraints.maxHeight.isFinite &&
+            constraints.maxWidth < AppBreakpoints.compact) {
+          return NestedScrollView(
+            headerSliverBuilder: (context, _) => [
+              SliverToBoxAdapter(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: crossAxisAlignment,
+                  children: header,
+                ),
+              ),
+            ],
+            body: (body as Flexible).child,
+          );
+        }
+
         final maxHeader = constraints.maxHeight.isFinite
             ? constraints.maxHeight * maxHeaderFraction
             : double.infinity;
@@ -811,20 +931,19 @@ class UnreadBubble extends StatelessWidget {
     return Semantics(
       label: '$count non lu${count > 1 ? 's' : ''}',
       child: Container(
-        constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        alignment: Alignment.center,
+        constraints: const BoxConstraints(minWidth: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFFE53935),
+          color: const Color(0xFFE5372B),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Colors.white, width: 1.5),
         ),
         child: Text(
           text,
+          textAlign: TextAlign.center,
           style: const TextStyle(
             color: Colors.white,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w800,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
             height: 1.1,
           ),
         ),

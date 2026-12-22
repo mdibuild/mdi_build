@@ -12,7 +12,6 @@ import '../../../shared/presentation/module_filters.dart';
 import '../../../shared/presentation/premium_ui.dart';
 import '../../settings/presentation/providers/clients_providers.dart';
 import 'providers/invoices_providers.dart';
-import '../../../shared/presentation/signature_icon.dart';
 import '../../projects/presentation/providers/project_scope_provider.dart';
 import '../../projects/presentation/providers/projects_providers.dart';
 
@@ -97,28 +96,39 @@ class _InvoicesTabState extends ConsumerState<InvoicesTab> {
               ),
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
+            PremiumMetricGrid(
+              minTileWidth: 220,
               children: [
-                _Kpi(
-                    icon: Icons.receipt_long_outlined,
-                    label: 'Facturé TTC',
-                    value: '${money.format(billed)} DA'),
-                _Kpi(
-                    icon: Icons.payments_outlined,
-                    label: 'Encaissé',
-                    value: '${money.format(paid)} DA'),
-                _Kpi(
-                    icon: Icons.hourglass_bottom_outlined,
-                    label: 'Reste dû',
-                    value:
-                        '${money.format((billed - paid).clamp(0, double.infinity))} DA'),
-                _Kpi(
-                    icon: Icons.warning_amber_outlined,
-                    label: 'En retard',
-                    value: '$overdueCount',
-                    alert: overdueCount > 0),
+                PremiumMetricTile(
+                  width: null,
+                  icon: Icons.receipt_long_outlined,
+                  label: 'Facturé TTC',
+                  value: '${money.format(billed)} DA',
+                ),
+                PremiumMetricTile(
+                  width: null,
+                  icon: Icons.payments_outlined,
+                  label: 'Encaissé',
+                  value: '${money.format(paid)} DA',
+                  color: context.palette.success,
+                ),
+                PremiumMetricTile(
+                  width: null,
+                  icon: Icons.hourglass_bottom_outlined,
+                  label: 'Reste dû',
+                  value:
+                      '${money.format((billed - paid).clamp(0, double.infinity))} DA',
+                  color: context.palette.warning,
+                ),
+                PremiumMetricTile(
+                  width: null,
+                  icon: Icons.warning_amber_outlined,
+                  label: 'En retard',
+                  value: '$overdueCount',
+                  color: overdueCount > 0
+                      ? context.palette.danger
+                      : context.palette.textSoft,
+                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -177,44 +187,6 @@ class _InvoicesTabState extends ConsumerState<InvoicesTab> {
           ],
         );
       },
-    );
-  }
-}
-
-class _Kpi extends StatelessWidget {
-  const _Kpi({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.alert = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final bool alert;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    final accent = alert ? colors.danger : colors.petrol;
-    return Container(
-      constraints: const BoxConstraints(minWidth: 160),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: alert ? colors.danger : colors.border),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        SignatureIcon(icon, size: 34, highlighted: alert),
-        const SizedBox(width: 10),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          Text(value,
-              style: TextStyle(fontWeight: FontWeight.w900, color: accent)),
-        ]),
-      ]),
     );
   }
 }

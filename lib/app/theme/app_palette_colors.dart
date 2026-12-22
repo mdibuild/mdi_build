@@ -62,6 +62,24 @@ class AppPaletteColors extends ThemeExtension<AppPaletteColors> {
   Color tint(Color color, [double strength = 0.14]) =>
       Color.alphaBlend(color.withValues(alpha: strength), surface);
 
+  /// Liseré plus marqué (champs, boutons secondaires).
+  Color get borderStrong => Color.alphaBlend(
+      (isDark ? Colors.white : const Color(0xFF0C1A26))
+          .withValues(alpha: isDark ? 0.07 : 0.08),
+      border);
+
+  /// Couleur lisible d'un pictogramme ou d'un texte teinté [color] posé sur
+  /// une carte : assombrie en mode clair, éclaircie en mode sombre.
+  Color readable(Color color) {
+    final hsl = HSLColor.fromColor(color);
+    if (isDark) {
+      return hsl.lightness < 0.62
+          ? hsl.withLightness(0.68).toColor()
+          : color;
+    }
+    return hsl.lightness > 0.42 ? hsl.withLightness(0.38).toColor() : color;
+  }
+
   @override
   AppPaletteColors copyWith({
     Color? petrol,
@@ -150,14 +168,15 @@ AppPaletteColors resolvePaletteColors(AppPalette palette) {
   final accent = palette.accent;
   final hsl = HSLColor.fromColor(accent);
   final isDark = palette.brightness == Brightness.dark;
+  // Teinte de survol des boutons pleins : un peu plus soutenue.
   final alt = hsl
-      .withLightness((hsl.lightness + (isDark ? -0.14 : 0.10)).clamp(0.0, 1.0))
+      .withLightness((hsl.lightness + (isDark ? -0.08 : -0.06)).clamp(0.0, 1.0))
       .toColor();
   return AppPaletteColors(
     petrol: accent,
     petrolAlt: alt,
     petrolSoft: Color.alphaBlend(
-        accent.withValues(alpha: isDark ? 0.16 : 0.10), palette.surface),
+        accent.withValues(alpha: isDark ? 0.14 : 0.08), palette.surface),
     yellow: palette.highlight,
     yellowSoft: Color.alphaBlend(
         palette.highlight.withValues(alpha: isDark ? 0.16 : 0.18),

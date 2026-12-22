@@ -92,6 +92,12 @@ class BudgetPage extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
+              const PremiumHeroHeader(
+                title: 'Budget & rentabilité',
+                subtitle: 'Marge brute, avancement des travaux et reste à '
+                    'encaisser, chantier par chantier.',
+              ),
+              const SizedBox(height: 16),
               _Tiles(tiles: [
                 PremiumMetricTile(
                   label: 'Marchés signés HT',
@@ -178,16 +184,12 @@ class _Tiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final columns = (constraints.maxWidth / 230).floor().clamp(1, 5);
-      const gap = 10.0;
-      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [for (final t in tiles) SizedBox(width: width, child: t)],
-      );
-    });
+    return PremiumMetricGrid(
+      minTileWidth: 220,
+      maxColumns: 5,
+      spacing: 10,
+      children: tiles,
+    );
   }
 }
 

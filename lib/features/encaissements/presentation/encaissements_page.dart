@@ -87,8 +87,6 @@ class _EncaissementsPageState extends ConsumerState<EncaissementsPage> {
       for (final p in ref.watch(projectsProvider).value ?? const <Project>[])
         p.id: p.name,
     };
-    final missing =
-        paymentsAsync.hasError && isMissingTableError(paymentsAsync.error!);
 
     return ProjectModuleScaffold(
       appBar: AppBar(
@@ -104,13 +102,6 @@ class _EncaissementsPageState extends ConsumerState<EncaissementsPage> {
           ),
         ],
       ),
-      floatingActionButton: canEdit && !missing
-          ? FloatingActionButton.extended(
-              onPressed: () => openPaymentForm(context),
-              icon: const Icon(Icons.point_of_sale_outlined),
-              label: const Text('Encaisser'),
-            )
-          : null,
       body: paymentsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
@@ -153,8 +144,22 @@ class _EncaissementsPageState extends ConsumerState<EncaissementsPage> {
           }
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
+              PremiumHeroHeader(
+                title: 'Encaissements',
+                subtitle: allProjects
+                    ? 'Tous les projets : paiements reçus et reçus clients.'
+                    : 'Paiements reçus et reçus à envoyer au client.',
+                trailing: canEdit
+                    ? ElevatedButton.icon(
+                        onPressed: () => openPaymentForm(context),
+                        icon: const Icon(Icons.point_of_sale_outlined),
+                        label: const Text('Encaisser'),
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 16),
               _Tiles(tiles: [
                 PremiumMetricTile(
                   label: 'Encaissé',
@@ -199,7 +204,7 @@ class _EncaissementsPageState extends ConsumerState<EncaissementsPage> {
               const SizedBox(height: 18),
               const PremiumSectionHeader(
                 title: 'Reçus',
-                subtitle: 'Touchez un reçu pour l’imprimer ; le menu ⋮ '
+                subtitle: 'Touchez un reçu pour l’imprimer ; son menu '
                     'permet de l’envoyer au client.',
               ),
               const SizedBox(height: 8),
@@ -337,15 +342,11 @@ class _Tiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final columns = (constraints.maxWidth / 230).floor().clamp(1, 4);
-      const gap = 10.0;
-      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [for (final t in tiles) SizedBox(width: width, child: t)],
-      );
-    });
+    return PremiumMetricGrid(
+      minTileWidth: 220,
+      maxColumns: 4,
+      spacing: 10,
+      children: tiles,
+    );
   }
 }

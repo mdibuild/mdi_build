@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_palette_colors.dart';
+import '../../../app/theme/module_colors.dart';
+import '../../../core/utils/formatting.dart';
+import '../../../shared/presentation/signature_icon.dart';
 import '../../../core/models/project_quote.dart';
 import '../../../shared/presentation/module_filters.dart';
 import '../../../shared/presentation/premium_ui.dart';
@@ -21,7 +24,7 @@ class DevisListPage extends ConsumerStatefulWidget {
   /// 0 = Devis, 1 = Factures.
   final int initialTab;
 
-  /// Onglet du module « Métré & Devis » : 0 = devis seuls, 1 = factures
+  /// Onglet du module « Finances » : 0 = devis seuls, 1 = factures
   /// seules (sans les onglets propres à cette page).
   final int? only;
 
@@ -128,11 +131,20 @@ class _DevisListPageState extends ConsumerState<DevisListPage> {
       initialIndex: widget.initialTab.clamp(0, 1),
       child: ProjectModuleScaffold(
         appBar: AppBar(
-          title: const Text('Devis & Factures'),
-          bottom: const TabBar(tabs: [
-            Tab(icon: Icon(Icons.request_quote_outlined), text: 'Devis'),
-            Tab(icon: Icon(Icons.receipt_long_outlined), text: 'Factures'),
-          ]),
+          title: Text(switch (widget.only) {
+            0 => 'Devis',
+            1 => 'Factures',
+            _ => 'Devis & Factures',
+          }),
+          // Onglet du module « Finances » : pas d'onglets propres.
+          bottom: widget.only != null
+              ? null
+              : const TabBar(tabs: [
+                  Tab(icon: Icon(Icons.request_quote_outlined), text: 'Devis'),
+                  Tab(
+                      icon: Icon(Icons.receipt_long_outlined),
+                      text: 'Factures'),
+                ]),
         ),
         body: selectedProjectAsync.when(
           data: (project) {
@@ -313,129 +325,180 @@ class _QuoteCardState extends State<_QuoteCard> {
   Widget build(BuildContext context) {
     final quote = widget.quote;
 
+    final colors = context.palette;
+    final theme = Theme.of(context);
+    final statusMenu = PopupMenuButton<String>(
+      tooltip: 'Changer le statut',
+      onSelected: widget.onChangeStatus,
+      itemBuilder: (context) => const [
+        PopupMenuItem(value: 'brouillon', child: Text('Brouillon')),
+        PopupMenuItem(value: 'envoye', child: Text('Envoyé')),
+        PopupMenuItem(value: 'signe', child: Text('Signé')),
+        PopupMenuItem(value: 'annule', child: Text('Annulé')),
+        PopupMenuItem(value: 'archive', child: Text('Archivé')),
+      ],
+      child: PremiumStatusBadge(
+        label: _statusLabel(quote.status),
+        backgroundColor:
+            _statusColor(colors, quote.status).withValues(alpha: 0.12),
+        foregroundColor: colors.readable(_statusColor(colors, quote.status)),
+        icon: Icons.expand_more,
+      ),
+    );
+    // Montant HT du devis (lignes, remises comprises).
+    final amount = Consumer(builder: (context, ref, _) {
+      final items = ref.watch(quoteItemsProvider(quote.id)).value;
+      if (items == null) {
+        return const SizedBox.shrink();
+      }
+      final ht = items.fold<double>(0, (sum, i) => sum + i.total) *
+          (1 - quote.discountPercent / 100);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Montant HT', style: theme.textTheme.bodySmall),
+          Text(
+            formatAmount(ht),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colors.title,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      );
+    });
+
     return PremiumSurfaceCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const SignatureIcon(Icons.request_quote_outlined,
+                  size: 40, color: ModuleColors.devis),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  quote.title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      quote.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.title,
                       ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      [
+                        if (widget.projectName != null) widget.projectName!,
+                        _modeLabel(quote.mode),
+                        'créé le ${formatDay(quote.createdAt.toLocal())}',
+                      ].join(' · '),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ),
-              PopupMenuButton<String>(
-                tooltip: 'Changer le statut',
-                onSelected: widget.onChangeStatus,
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'brouillon', child: Text('Brouillon')),
-                  PopupMenuItem(value: 'envoye', child: Text('Envoyé')),
-                  PopupMenuItem(value: 'signe', child: Text('Signé')),
-                  PopupMenuItem(value: 'annule', child: Text('Annulé')),
-                  PopupMenuItem(value: 'archive', child: Text('Archivé')),
-                ],
-                child: PremiumStatusBadge(
-                  label: _statusLabel(quote.status),
-                  backgroundColor: _statusColor(context.palette, quote.status)
-                      .withValues(alpha: 0.14),
-                  foregroundColor: _statusColor(context.palette, quote.status),
-                  icon: Icons.expand_more,
-                ),
-              ),
+              const SizedBox(width: 10),
+              statusMenu,
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            [
-              if (widget.projectName != null) widget.projectName!,
-              _modeLabel(quote.mode),
-            ].join(' · '),
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 14),
-          if (_confirmingDelete)
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  'Supprimer définitivement ce devis ?',
-                  style: TextStyle(
-                    color: context.palette.danger,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                FilledButton.icon(
-                  onPressed: _deleting
-                      ? null
-                      : () async {
-                          setState(() => _deleting = true);
-                          await widget.onDelete();
-                          if (mounted) {
-                            setState(() {
-                              _deleting = false;
-                              _confirmingDelete = false;
-                            });
-                          }
-                        },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.palette.danger,
-                  ),
-                  icon: _deleting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+          const SizedBox(height: 12),
+          Divider(height: 1, color: colors.border),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _confirmingDelete
+                    ? Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Supprimer définitivement ce devis ?',
+                            style: TextStyle(
+                              color: context.palette.danger,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        )
-                      : const Icon(Icons.delete_forever_outlined),
-                  label: Text(_deleting ? 'Suppression...' : 'Oui, supprimer'),
-                ),
-                TextButton(
-                  onPressed: _deleting
-                      ? null
-                      : () => setState(() => _confirmingDelete = false),
-                  child: const Text('Annuler'),
-                ),
-              ],
-            )
-          else
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                FilledButton.icon(
-                  onPressed: widget.onOpen,
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Ouvrir'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      context.push('/factures/new?quoteId=${quote.id}'),
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  label: const Text('Facturer'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => setState(() => _confirmingDelete = true),
-                  icon:
-                      Icon(Icons.delete_outline, color: context.palette.danger),
-                  label: Text(
-                    'Supprimer',
-                    style: TextStyle(color: context.palette.danger),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: context.palette.danger),
-                  ),
-                ),
-              ],
-            ),
+                          FilledButton.icon(
+                            onPressed: _deleting
+                                ? null
+                                : () async {
+                                    setState(() => _deleting = true);
+                                    await widget.onDelete();
+                                    if (mounted) {
+                                      setState(() {
+                                        _deleting = false;
+                                        _confirmingDelete = false;
+                                      });
+                                    }
+                                  },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: context.palette.danger,
+                            ),
+                            icon: _deleting
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.delete_forever_outlined),
+                            label: Text(_deleting
+                                ? 'Suppression...'
+                                : 'Oui, supprimer'),
+                          ),
+                          TextButton(
+                            onPressed: _deleting
+                                ? null
+                                : () =>
+                                    setState(() => _confirmingDelete = false),
+                            child: const Text('Annuler'),
+                          ),
+                        ],
+                      )
+                    : Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: widget.onOpen,
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Ouvrir'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => context
+                                .push('/factures/new?quoteId=${quote.id}'),
+                            icon: const Icon(Icons.receipt_long_outlined),
+                            label: const Text('Facturer'),
+                          ),
+                          TextButton.icon(
+                            onPressed: () =>
+                                setState(() => _confirmingDelete = true),
+                            icon: Icon(Icons.delete_outline,
+                                color: colors.danger),
+                            label: Text(
+                              'Supprimer',
+                              style: TextStyle(color: colors.danger),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+              const SizedBox(width: 12),
+              amount,
+            ],
+          ),
         ],
       ),
     );

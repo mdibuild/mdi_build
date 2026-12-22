@@ -166,14 +166,14 @@ void main() {
     expect(spaces.fetchedProjectIds.last, 'pB');
     await tester.enterText(find.byType(TextField), 'Salon');
     await tester.pumpAndSettle();
-    expect(find.text('Salon pB • Pièce'), findsOneWidget);
-    expect(find.text('Cuisine pB • Pièce'), findsNothing);
+    expect(find.text('Salon pB · Pièce'), findsOneWidget);
+    expect(find.text('Cuisine pB · Pièce'), findsNothing);
 
     final beforeProjects = projects.fetchCount;
     final beforeSpaces = spaces.fetchedProjectIds.length;
     final refresh = find.descendant(
       of: find.byType(ProjectWorkspaceToolbar),
-      matching: find.widgetWithText(TextButton, 'Actualiser'),
+      matching: find.widgetWithText(OutlinedButton, 'Actualiser'),
     );
     await tester.tap(refresh);
     await tester.pumpAndSettle();
@@ -213,7 +213,7 @@ void main() {
     expect(tester.takeException(), isNull);
     final compactRefresh = find.descendant(
       of: find.byType(ProjectWorkspaceToolbar),
-      matching: find.byIcon(Icons.refresh),
+      matching: find.byIcon(Icons.refresh_rounded),
     );
     await tester.tap(compactRefresh);
     await tester.pumpAndSettle();
@@ -228,7 +228,7 @@ void main() {
     final toolbar = tester.getRect(find.byType(ProjectWorkspaceToolbar));
     final refresh = tester.getRect(find.descendant(
       of: find.byType(ProjectWorkspaceToolbar),
-      matching: find.byIcon(Icons.refresh),
+      matching: find.byIcon(Icons.refresh_rounded),
     ));
     expect(toolbar.contains(refresh.center), isTrue);
     expect(spaces.fetchedProjectIds.last, 'pB');

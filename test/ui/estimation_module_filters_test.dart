@@ -122,7 +122,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Chantier B');
     await tester.pumpAndSettle();
-    final planning = find.widgetWithText(FilledButton, 'Planning');
+    final planning = find.widgetWithText(OutlinedButton, 'Planning');
     await tester.ensureVisible(planning);
     await tester.tap(planning);
     await tester.pumpAndSettle();
@@ -155,8 +155,8 @@ void main() {
     await _choose(tester, 'Type', 'Pièce');
     await _choose(tester, 'Niveau', 'R+1');
     expect(find.text('1 espace(s) sur 3'), findsOneWidget);
-    expect(find.text('Salle étage • Pièce'), findsOneWidget);
-    expect(find.text('Salle RDC • Pièce'), findsNothing);
+    expect(find.text('Salle étage · Pièce'), findsOneWidget);
+    expect(find.text('Salle RDC · Pièce'), findsNothing);
     await tester.enterText(find.byType(TextField), 'introuvable');
     await tester.pumpAndSettle();
     expect(
@@ -203,8 +203,8 @@ void main() {
     await tester.pumpAndSettle();
     final table = tester.widget<DataTable>(find.byType(DataTable));
     expect(table.rows, hasLength(2));
-    expect((table.rows.first.cells[2].child as Text).data, '58.00');
-    expect((table.rows.last.cells[2].child as Text).data, '58.00');
+    expect((table.rows.first.cells[2].child as Text).data, '58,00');
+    expect((table.rows.last.cells[2].child as Text).data, '58,00');
     expect(find.text('1 ligne(s) sur 30 · Totaux des lignes affichées'),
         findsOneWidget);
     expect(tester.takeException(), isNull);

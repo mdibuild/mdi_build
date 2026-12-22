@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/theme/app_palette_colors.dart';
+
 import '../../../core/models/project_document.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../shared/presentation/premium_ui.dart';
@@ -253,7 +255,7 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               ),
             ),
             body: Padding(
-              padding: EdgeInsets.all(isCompact ? 12 : 20),
+              padding: const EdgeInsets.all(16),
               child: AdaptiveHeaderColumn(
                 children: [
                   selectedProjectAsync.when(
@@ -532,33 +534,34 @@ class _DocumentsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (documents.isEmpty) {
-      return const PremiumSurfaceCard(
-        child: Center(
-          child: Text(
-              'Aucun document ne correspond aux filtres dans ce projet. Réinitialisez-les pour élargir la recherche.'),
-        ),
+      return ListView(
+        children: const [
+          PremiumEmptyState(
+            icon: Icons.folder_open_outlined,
+            title: 'Aucun document',
+            message:
+                'Aucun document ne correspond aux filtres dans ce projet. Réinitialisez-les pour élargir la recherche.',
+          ),
+        ],
       );
     }
 
-    return PremiumSurfaceCard(
-      padding: EdgeInsets.zero,
-      child: ListView.separated(
-        padding: EdgeInsets.all(isCompact ? 12 : 16),
-        itemCount: documents.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
-          final document = documents[index];
-          return _DocumentTile(
-            isCompact: isCompact,
-            document: document,
-            onOpen: () => onOpen(document),
-            onArchiveToggle: () => onArchiveToggle(document),
-            onEdit: () => onEdit(document),
-            onDelete: () => onDelete(document),
-            onCopyLink: () => onCopyLink(document),
-          );
-        },
-      ),
+    return ListView.separated(
+      padding: const EdgeInsets.only(bottom: 16),
+      itemCount: documents.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, index) {
+        final document = documents[index];
+        return _DocumentTile(
+          isCompact: isCompact,
+          document: document,
+          onOpen: () => onOpen(document),
+          onArchiveToggle: () => onArchiveToggle(document),
+          onEdit: () => onEdit(document),
+          onDelete: () => onDelete(document),
+          onCopyLink: () => onCopyLink(document),
+        );
+      },
     );
   }
 }
@@ -650,8 +653,10 @@ class _DocumentTileState extends State<_DocumentTile> {
 
   @override
   Widget build(BuildContext context) {
-    final createdAt =
-        DateFormat('dd/MM/yyyy HH:mm').format(widget.document.createdAt);
+    final created = widget.document.createdAt.toLocal();
+    final createdAt = created.hour == 0 && created.minute == 0
+        ? DateFormat('dd/MM/yyyy').format(created)
+        : DateFormat("dd/MM/yyyy 'à' HH:mm").format(created);
 
     return FutureBuilder<_RelationLabels>(
       future: _relationsFuture,
@@ -666,195 +671,136 @@ class _DocumentTileState extends State<_DocumentTile> {
                   : _shortId(widget.document.purchaseId!),
             );
 
+        final colors = context.palette;
+        final theme = Theme.of(context);
+        final document = widget.document;
+        final meta = [
+          document.fileName,
+          _formatFileSize(document.fileSize),
+          'ajouté le $createdAt',
+        ].join(' · ');
+        final chips = Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            _CategoryChip(category: document.category),
+            if ((document.taskId ?? '').isNotEmpty)
+              _LinkChip(
+                label: relations.taskTitle,
+                icon: Icons.task_alt_outlined,
+              ),
+            if ((document.purchaseId ?? '').isNotEmpty)
+              _LinkChip(
+                label: relations.purchaseTitle,
+                icon: Icons.shopping_bag_outlined,
+              ),
+          ],
+        );
+        final actions = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            OutlinedButton.icon(
+              onPressed: widget.onOpen,
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: const Text('Ouvrir'),
+            ),
+            ModuleEditGate(
+              module: 'documents',
+              child: IconButton(
+                tooltip: 'Modifier',
+                onPressed: widget.onEdit,
+                icon: const Icon(Icons.edit_outlined, size: 20),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Copier le lien',
+              onPressed: widget.onCopyLink,
+              icon: const Icon(Icons.link_rounded, size: 20),
+            ),
+            ModuleEditGate(
+              module: 'documents',
+              child: PopupMenuButton<String>(
+                tooltip: 'Plus d’actions',
+                icon: const Icon(Icons.more_vert_rounded, size: 20),
+                onSelected: (value) => value == 'delete'
+                    ? widget.onDelete()
+                    : widget.onArchiveToggle(),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'archive',
+                    child:
+                        Text(document.isArchived ? 'Désarchiver' : 'Archiver'),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text('Supprimer',
+                        style: TextStyle(color: colors.danger)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+
+        final identity = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              document.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+                color: colors.title,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(meta,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall),
+            const SizedBox(height: 8),
+            chips,
+            if (document.description.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(document.description,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium),
+            ],
+          ],
+        );
+
         return PremiumSurfaceCard(
-          padding: EdgeInsets.all(widget.isCompact ? 12 : 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.isCompact)
-                Column(
+          padding: EdgeInsets.fromLTRB(
+              widget.isCompact ? 12 : 14, 12, widget.isCompact ? 6 : 10, 12),
+          child: widget.isCompact
+              ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _DocumentPreview(
-                          document: widget.document,
-                          compact: true,
-                        ),
+                        _DocumentPreview(document: document, compact: true),
                         const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            widget.document.title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ),
+                        Expanded(child: identity),
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _CategoryChip(category: widget.document.category),
-                        if ((widget.document.taskId ?? '').isNotEmpty)
-                          _LinkChip(
-                            label: relations.taskTitle,
-                            icon: Icons.task_alt_outlined,
-                          ),
-                        if ((widget.document.purchaseId ?? '').isNotEmpty)
-                          _LinkChip(
-                            label: relations.purchaseTitle,
-                            icon: Icons.shopping_bag_outlined,
-                          ),
-                      ],
-                    ),
+                    Align(alignment: Alignment.centerRight, child: actions),
                   ],
                 )
-              else
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    _DocumentPreview(
-                      document: widget.document,
-                      compact: false,
-                    ),
+                    _DocumentPreview(document: document, compact: true),
+                    const SizedBox(width: 14),
+                    Expanded(child: identity),
                     const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.document.title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              _CategoryChip(category: widget.document.category),
-                              if ((widget.document.taskId ?? '').isNotEmpty)
-                                _LinkChip(
-                                  label: relations.taskTitle,
-                                  icon: Icons.task_alt_outlined,
-                                ),
-                              if ((widget.document.purchaseId ?? '').isNotEmpty)
-                                _LinkChip(
-                                  label: relations.purchaseTitle,
-                                  icon: Icons.shopping_bag_outlined,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
+                    actions,
                   ],
                 ),
-              const SizedBox(height: 12),
-              _InfoLine(
-                compact: widget.isCompact,
-                label: 'Fichier',
-                value: widget.document.fileName,
-              ),
-              const SizedBox(height: 6),
-              _InfoLine(
-                compact: widget.isCompact,
-                label: 'Type',
-                value: widget.document.mimeType,
-              ),
-              const SizedBox(height: 6),
-              _InfoLine(
-                compact: widget.isCompact,
-                label: 'Taille',
-                value: _formatFileSize(widget.document.fileSize),
-              ),
-              const SizedBox(height: 6),
-              _InfoLine(
-                compact: widget.isCompact,
-                label: 'Ajouté le',
-                value: createdAt,
-              ),
-              const SizedBox(height: 6),
-              _InfoLine(
-                compact: widget.isCompact,
-                label: 'Tâche',
-                value: relations.taskTitle,
-              ),
-              const SizedBox(height: 6),
-              _InfoLine(
-                compact: widget.isCompact,
-                label: 'Achat',
-                value: relations.purchaseTitle,
-              ),
-              if (widget.document.description.trim().isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(widget.document.description),
-              ],
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.end,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: widget.onOpen,
-                      icon: const Icon(Icons.open_in_new),
-                      label: const Text('Ouvrir'),
-                    ),
-                    ModuleEditGate(
-                      module: 'documents',
-                      child: OutlinedButton.icon(
-                        onPressed: widget.onEdit,
-                        icon: const Icon(Icons.edit_outlined),
-                        label: const Text('Modifier'),
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: widget.onCopyLink,
-                      icon: const Icon(Icons.link_outlined),
-                      label: const Text('Lien'),
-                    ),
-                    ModuleEditGate(
-                      module: 'documents',
-                      child: TextButton.icon(
-                        onPressed: widget.onArchiveToggle,
-                        icon: Icon(
-                          widget.document.isArchived
-                              ? Icons.unarchive_outlined
-                              : Icons.archive_outlined,
-                        ),
-                        label: Text(
-                          widget.document.isArchived
-                              ? 'Désarchiver'
-                              : 'Archiver',
-                        ),
-                      ),
-                    ),
-                    ModuleEditGate(
-                      module: 'documents',
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: Theme.of(context).colorScheme.error,
-                        ),
-                        onPressed: widget.onDelete,
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('Supprimer'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
         );
       },
     );
@@ -998,50 +944,6 @@ class _FallbackPreview extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Icon(icon, color: color, size: compact ? 30 : 34),
-    );
-  }
-}
-
-class _InfoLine extends StatelessWidget {
-  const _InfoLine({
-    required this.compact,
-    required this.label,
-    required this.value,
-  });
-
-  final bool compact;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    if (compact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 2),
-          Text(value),
-        ],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 88,
-          child: Text(
-            '$label :',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(child: Text(value)),
-      ],
     );
   }
 }

@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/utils/formatting.dart';
 import '../../../app/theme/app_palette_colors.dart';
 import '../../../core/models/client.dart';
 import '../../../core/models/estimate_item.dart';
@@ -941,7 +942,7 @@ class _DevisPageState extends ConsumerState<DevisPage> {
 
             return ListView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.all(isCompact ? 12 : 20),
+              padding: EdgeInsets.all(isCompact ? 12 : 16),
               children: [
                 _DevisHeroCard(
                   projectName: project.name,
@@ -1587,6 +1588,7 @@ class _EstimateItemsCard extends StatelessWidget {
       subtitle: '${items.length} ligne(s).',
       icon: Icons.receipt_long_outlined,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
             spacing: 10,
@@ -2175,6 +2177,4 @@ String _safeStatus(String value) {
   return values.contains(value) ? value : 'brouillon';
 }
 
-String _money(double value) {
-  return '${value.toStringAsFixed(2).replaceAll('.', ',')} DA';
-}
+String _money(double value) => formatAmount(value);

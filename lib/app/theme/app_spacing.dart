@@ -7,10 +7,20 @@ class AppSpacing {
   static const double xxl = 32;
 }
 
+/// Arrondis : sobres et réguliers (contrôles 10, tuiles 12, cartes 14).
 class AppRadius {
-  static const double iconAvatar = 12;
-  static const double control = 12;
-  static const double tile = 16;
-  static const double card = 18;
+  static const double iconAvatar = 10;
+  static const double control = 10;
+  static const double tile = 12;
+  static const double card = 14;
   static const double pill = 999;
+}
+
+/// Largeurs d'écran qui changent la mise en page.
+class AppBreakpoints {
+  /// En dessous : téléphone (barre de navigation en bas).
+  static const double compact = 760;
+
+  /// En dessous : barre latérale réduite aux icônes.
+  static const double wide = 1180;
 }

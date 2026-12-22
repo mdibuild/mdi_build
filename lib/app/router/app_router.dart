@@ -6,22 +6,17 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/models/project.dart';
-import '../../features/achats/presentation/achats_page.dart';
 import '../../features/auth/presentation/login_page.dart';
+import '../../features/chantier/presentation/chantier_page.dart';
 import '../../features/chat/presentation/chat_page.dart';
-import '../../features/checklist/presentation/checklist_page.dart';
-import '../../features/budget/presentation/budget_page.dart';
-import '../../features/encaissements/presentation/encaissements_page.dart';
-import '../../features/journal/presentation/journal_page.dart';
-import '../../features/paye/presentation/paye_page.dart';
 import '../../features/dashboard/presentation/dashboard_page.dart';
+import '../../features/finances/presentation/finances_page.dart';
 import '../../features/devis/presentation/devis_page.dart';
 import '../../features/documents/presentation/documents_page.dart';
 import '../../features/factures/presentation/invoice_page.dart';
 import '../../features/metrage/presentation/metre_quantitatif_page.dart';
-import '../../features/planning/presentation/planning_page.dart';
 import '../../features/projects/presentation/project_form_page.dart';
-import '../../features/projects/presentation/projects_page.dart';
+import '../../features/projects/presentation/projets_depenses_page.dart';
 import '../../features/reports/presentation/reports_page.dart';
 import '../../features/settings/presentation/appearance_settings_page.dart';
 import '../../features/settings/presentation/clients_page.dart';
@@ -31,7 +26,6 @@ import '../../features/settings/presentation/roles_privileges_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../features/settings/presentation/suppliers_page.dart';
 import '../../features/settings/presentation/tax_rates_page.dart';
-import '../../features/technique/presentation/technique_page.dart';
 import '../../shared/presentation/main_shell_page.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -71,14 +65,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               builder: (context, state) => const DashboardPage()),
           GoRoute(
               path: '/projects',
-              builder: (context, state) => const ProjectsPage()),
+              builder: (context, state) => const ProjetsDepensesPage()),
           GoRoute(
               path: '/projects/new',
               builder: (context, state) =>
                   ProjectFormPage(project: state.extra as Project?)),
           GoRoute(
               path: '/planning',
-              builder: (context, state) => const PlanningPage()),
+              builder: (context, state) => const ChantierPage()),
           GoRoute(
               path: '/metrage',
               builder: (context, state) => const MetreQuantitatifPage()),
@@ -88,8 +82,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   const MetreQuantitatifPage(initialTab: MetreTab.quantitatif)),
           GoRoute(
               path: '/devis',
-              builder: (context, state) =>
-                  const MetreQuantitatifPage(initialTab: MetreTab.devis)),
+              builder: (context, state) => const FinancesPage()),
           GoRoute(
               path: '/devis/new',
               builder: (context, state) => const DevisPage()),
@@ -100,11 +93,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/factures',
               builder: (context, state) =>
-                  const MetreQuantitatifPage(initialTab: MetreTab.factures)),
+                  const FinancesPage(initialTab: FinancesTab.factures)),
           GoRoute(
               path: '/situations',
               builder: (context, state) =>
-                  const MetreQuantitatifPage(initialTab: MetreTab.situations)),
+                  const FinancesPage(initialTab: FinancesTab.situations)),
           GoRoute(
               path: '/factures/new',
               builder: (context, state) => InvoicePage(
@@ -119,21 +112,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   )),
           GoRoute(
               path: '/technique',
-              builder: (context, state) => const TechniquePage()),
+              builder: (context, state) =>
+                  const MetreQuantitatifPage(initialTab: MetreTab.technique)),
           GoRoute(
               path: '/checklist',
-              builder: (context, state) => const ChecklistPage()),
+              builder: (context, state) =>
+                  const ChantierPage(initialTab: ChantierTab.checklist)),
           GoRoute(
-              path: '/budget', builder: (context, state) => const BudgetPage()),
+              path: '/budget',
+              builder: (context, state) =>
+                  const FinancesPage(initialTab: FinancesTab.budget)),
           GoRoute(
               path: '/encaissements',
-              builder: (context, state) => const EncaissementsPage()),
+              builder: (context, state) =>
+                  const FinancesPage(initialTab: FinancesTab.encaissements)),
           GoRoute(
               path: '/journal',
-              builder: (context, state) => const JournalPage()),
+              builder: (context, state) =>
+                  const ChantierPage(initialTab: ChantierTab.journal)),
           GoRoute(
-              path: '/achats', builder: (context, state) => const AchatsPage()),
-          GoRoute(path: '/paye', builder: (context, state) => const PayePage()),
+              path: '/achats',
+              builder: (context, state) =>
+                  const ProjetsDepensesPage(initialTab: ProjetsTab.achats)),
+          GoRoute(
+              path: '/paye',
+              builder: (context, state) =>
+                  const ProjetsDepensesPage(initialTab: ProjetsTab.paye)),
           GoRoute(
               path: '/documents',
               builder: (context, state) => const DocumentsPage()),

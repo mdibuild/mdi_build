@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_palette_colors.dart';
+import '../../../app/theme/app_spacing.dart';
+import '../../../core/utils/formatting.dart';
 
 import '../../../core/models/purchase.dart';
 import '../../../core/models/purchase_item.dart';
@@ -720,70 +722,98 @@ class _PurchaseCard extends ConsumerWidget {
     final color = _statusColor(purchase.status);
     final dateText = DateFormat('dd/MM/yyyy').format(purchase.createdAt);
 
+    final colors = context.palette;
     return Material(
-      color: Theme.of(context).cardColor,
+      color: colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: color, width: 2),
+        borderRadius: BorderRadius.circular(AppRadius.tile),
+        side: BorderSide(color: colors.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: IntrinsicHeight(
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Couleur de l'étape : liseré à gauche de la fiche.
+              Container(width: 4, color: color),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                  child: Row(
+                    children: [
                       Expanded(
-                        child: Text(
-                          purchase.title,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 15.5),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    purchase.title,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 15,
+                                          color: colors.title,
+                                        ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  total == null ? '… DA' : formatAmount(total),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                    color: colors.title,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures()
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 14,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                _StatusChip(status: purchase.status),
+                                if (purchase.orderNumber != null)
+                                  _InfoBadge(
+                                    icon: Icons.receipt_outlined,
+                                    label: purchase.orderNumber!,
+                                  ),
+                                _InfoBadge(
+                                    icon: Icons.apartment_outlined,
+                                    label: projectName),
+                                if (supplierName != null)
+                                  _InfoBadge(
+                                    icon: Icons.local_shipping_outlined,
+                                    label: supplierName,
+                                  ),
+                                _InfoBadge(
+                                    icon: Icons.calendar_today_outlined,
+                                    label: dateText),
+                                PurchaseAttachButton(purchase: purchase),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                      Text(
-                        total == null
-                            ? '… DA'
-                            : '${total.toStringAsFixed(2)} DA',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                    ]),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        _StatusChip(status: purchase.status),
-                        if (purchase.orderNumber != null)
-                          _InfoBadge(
-                            icon: Icons.receipt_outlined,
-                            label: purchase.orderNumber!,
-                          ),
-                        _InfoBadge(
-                            icon: Icons.apartment_outlined, label: projectName),
-                        if (supplierName != null)
-                          _InfoBadge(
-                            icon: Icons.local_shipping_outlined,
-                            label: supplierName,
-                          ),
-                        _InfoBadge(
-                            icon: Icons.calendar_today_outlined,
-                            label: dateText),
-                        PurchaseAttachButton(purchase: purchase),
-                      ],
-                    ),
-                  ],
+                      Icon(Icons.chevron_right_rounded, color: colors.textSoft),
+                    ],
+                  ),
                 ),
               ),
-              const Icon(Icons.chevron_right),
             ],
           ),
         ),
@@ -876,7 +906,7 @@ class _PurchaseDetailPage extends ConsumerWidget {
                 ]),
                 const SizedBox(height: 10),
                 Text(
-                  'Total : ${total.toStringAsFixed(2)} DA',
+                  'Total : ${formatAmount(total)}',
                   style: Theme.of(context)
                       .textTheme
                       .titleLarge
@@ -1315,10 +1345,23 @@ class _InfoBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Chip(
-      avatar: Icon(icon, size: 16),
-      label: Text(label),
-      visualDensity: VisualDensity.compact,
+    final colors = context.palette;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: colors.textSoft),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: colors.text, fontSize: 12.5),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1358,19 +1401,12 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.palette;
     final color = _statusColor(status);
-
-    return Chip(
-      label: Text(_statusLabel(status)),
-      backgroundColor: Colors.transparent,
-      side: BorderSide(color: color, width: 1.8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      labelStyle: TextStyle(
-        color: color,
-        fontSize: 13.5,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 0.1,
-      ),
+    return PremiumStatusBadge(
+      label: _statusLabel(status),
+      backgroundColor: color.withValues(alpha: colors.isDark ? 0.22 : 0.11),
+      foregroundColor: colors.readable(color),
     );
   }
 }
@@ -1378,21 +1414,21 @@ class _StatusChip extends StatelessWidget {
 Color _statusColor(String status) {
   switch (status) {
     case 'brouillon':
-      return Colors.blueGrey;
+      return const Color(0xFF64748B);
     case 'dg_valide':
-      return Colors.blue;
+      return const Color(0xFF2563EB);
     case 'en_traitement':
-      return Colors.teal;
+      return const Color(0xFF0D9488);
     case 'commande':
-      return Colors.orange;
+      return const Color(0xFFD97706);
     case 'livre':
-      return Colors.green;
+      return const Color(0xFF15803D);
     case 'annule':
-      return Colors.red;
+      return const Color(0xFFDC2626);
     case 'archive':
-      return Colors.grey;
+      return const Color(0xFF94A3B8);
     default:
-      return Colors.blueGrey;
+      return const Color(0xFF64748B);
   }
 }
 

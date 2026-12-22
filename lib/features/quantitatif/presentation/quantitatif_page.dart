@@ -225,31 +225,24 @@ class _QuantitatifPageState extends ConsumerState<QuantitatifPage> {
     return ProjectModuleScaffold(
       appBar: AppBar(title: const Text('Quantitatif')),
       body: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: AdaptiveHeaderColumn(
           children: [
             selectedProjectAsync.when(
-              data: (project) => Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  Text(
-                    project == null
-                        ? 'Aucun projet courant.'
-                        : 'Projet courant : ${project.name}',
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      // Dans « Métré & Quantitatif », on change d'onglet.
-                      final tabs = DefaultTabController.maybeOf(context);
-                      tabs == null ? context.go('/metrage') : tabs.animateTo(0);
-                    },
-                    icon: const Icon(Icons.straighten_outlined),
-                    label: const Text('Ajouter / modifier un espace'),
-                  ),
-                ],
+              data: (project) => PremiumHeroHeader(
+                title: 'Quantitatif',
+                subtitle: project == null
+                    ? 'Aucun projet courant.'
+                    : 'Projet courant : ${project.name}',
+                trailing: ElevatedButton.icon(
+                  onPressed: () {
+                    // Dans « Études & métré », on change d'onglet.
+                    final tabs = DefaultTabController.maybeOf(context);
+                    tabs == null ? context.go('/metrage') : tabs.animateTo(0);
+                  },
+                  icon: const Icon(Icons.straighten_outlined),
+                  label: const Text('Ajouter / modifier un espace'),
+                ),
               ),
               loading: () => const Align(
                 alignment: Alignment.centerLeft,
@@ -416,21 +409,27 @@ class _QuantitatifPageState extends ConsumerState<QuantitatifPage> {
                                                     DataCell(
                                                         Text(line.spaceType)),
                                                     DataCell(Text(line.floorArea
-                                                        .toStringAsFixed(2))),
+                                                        .toStringAsFixed(2)
+                                                        .replaceAll('.', ','))),
                                                     DataCell(Text(line
                                                         .ceilingArea
-                                                        .toStringAsFixed(2))),
+                                                        .toStringAsFixed(2)
+                                                        .replaceAll('.', ','))),
                                                     DataCell(Text(line
                                                         .grossWallArea
-                                                        .toStringAsFixed(2))),
+                                                        .toStringAsFixed(2)
+                                                        .replaceAll('.', ','))),
                                                     DataCell(Text(line
                                                         .openingsArea
-                                                        .toStringAsFixed(2))),
+                                                        .toStringAsFixed(2)
+                                                        .replaceAll('.', ','))),
                                                     DataCell(Text(line
                                                         .netWallArea
-                                                        .toStringAsFixed(2))),
+                                                        .toStringAsFixed(2)
+                                                        .replaceAll('.', ','))),
                                                     DataCell(Text(line.perimeter
-                                                        .toStringAsFixed(2))),
+                                                        .toStringAsFixed(2)
+                                                        .replaceAll('.', ','))),
                                                     DataCell(
                                                       ElevatedButton.icon(
                                                         onPressed: project ==
@@ -493,7 +492,8 @@ DataRow _totalsRow(BuildContext context, List<QuantityLine> lines) {
       .bodyMedium
       ?.copyWith(fontWeight: FontWeight.w900);
 
-  Widget total(double value) => Text(value.toStringAsFixed(2), style: style);
+  Widget total(double value) =>
+      Text(value.toStringAsFixed(2).replaceAll('.', ','), style: style);
 
   return DataRow(
     color: WidgetStateProperty.all(

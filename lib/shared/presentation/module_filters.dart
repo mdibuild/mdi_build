@@ -104,10 +104,17 @@ class _ModuleFilterBarState extends State<ModuleFilterBar> {
                 ),
               if (!folded)
                 for (final filter in widget.filters)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-                    child: filter,
-                  ),
+                  // Téléphone : deux listes déroulantes par ligne.
+                  phone && filter is ModuleFilterDropdown
+                      ? SizedBox(
+                          width: (constraints.maxWidth - 12) / 2,
+                          child: filter,
+                        )
+                      : ConstrainedBox(
+                          constraints:
+                              BoxConstraints(maxWidth: constraints.maxWidth),
+                          child: filter,
+                        ),
               if (widget.onReset != null && !folded)
                 TextButton.icon(
                   onPressed: widget.onReset,
@@ -149,12 +156,19 @@ class ModuleFilterDropdown<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final validValue = items.any((item) => item.value == value) ? value : null;
+    final theme = Theme.of(context);
     return SizedBox(
       width: width,
       child: DropdownButtonFormField<T>(
         key: ValueKey(validValue),
         initialValue: validValue,
         isExpanded: true,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurface,
+          fontWeight: FontWeight.w500,
+        ),
+        borderRadius: BorderRadius.circular(12),
+        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
         decoration: InputDecoration(labelText: label),
         items: items,
         onChanged: onChanged,

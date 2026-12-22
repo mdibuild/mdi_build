@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/theme/app_palette_colors.dart';
+import '../../app/theme/module_colors.dart';
 import '../../core/providers/module_refresh_provider.dart';
 import '../../features/projects/presentation/providers/projects_providers.dart';
 import '../../features/projects/presentation/providers/selected_project_provider.dart';
@@ -50,18 +52,21 @@ class ProjectWorkspaceToolbar extends ConsumerWidget {
         ]);
 
   static const _destinations = [
-    ('/dashboard', 'Tableau de bord', Icons.dashboard_outlined),
-    ('/planning', 'Planning', Icons.calendar_month_outlined),
-    ('/checklist', 'Check-list', Icons.checklist_rtl_outlined),
-    ('/metrage', 'Métré', Icons.straighten_outlined),
-    ('/quantitatif', 'Quantitatif', Icons.calculate_outlined),
+    ('/dashboard', 'Tableau de bord', Icons.space_dashboard_outlined),
+    ('/projects', 'Projets', Icons.apartment_outlined),
+    ('/achats', 'Achats', Icons.shopping_cart_outlined),
     ('/devis', 'Devis', Icons.request_quote_outlined),
     ('/factures', 'Factures', Icons.receipt_long_outlined),
-    ('/technique', 'Technique', Icons.engineering_outlined),
-    ('/achats', 'Achats', Icons.shopping_cart_outlined),
+    ('/encaissements', 'Encaissements', Icons.point_of_sale_outlined),
+    ('/budget', 'Budget', Icons.account_balance_wallet_outlined),
+    ('/metrage', 'Métré', Icons.straighten_outlined),
+    ('/quantitatif', 'Quantitatif', Icons.calculate_outlined),
+    ('/planning', 'Planning', Icons.calendar_month_outlined),
+    ('/journal', 'Journal', Icons.menu_book_outlined),
+    ('/checklist', 'Check-list', Icons.checklist_rtl_outlined),
     ('/documents', 'Documents', Icons.folder_outlined),
-    ('/reports', 'Rapports', Icons.description_outlined),
-    ('/chat', 'Chat du chantier', Icons.chat_bubble_outline),
+    ('/reports', 'Rapports', Icons.insert_chart_outlined_rounded),
+    ('/chat', 'Chat du chantier', Icons.forum_outlined),
   ];
 
   @override
@@ -79,43 +84,59 @@ class ProjectWorkspaceToolbar extends ConsumerWidget {
     final refreshing = projects.isRefreshing;
     final refreshIcon = refreshing
         ? const SizedBox(
-            width: 19,
-            height: 19,
+            width: 17,
+            height: 17,
             child: CircularProgressIndicator(strokeWidth: 2))
-        : const Icon(Icons.refresh);
+        : const Icon(Icons.refresh_rounded, size: 19);
 
+    final colors = context.palette;
     return Material(
-      color: theme.colorScheme.surface,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: dense ? 2 : 8),
-        child: LayoutBuilder(builder: (context, constraints) {
-          final compact = dense || constraints.maxWidth < 600;
-          final compactButtonStyle = dense
-              ? IconButton.styleFrom(
-                  minimumSize: const Size(40, 40),
-                  maximumSize: const Size(40, 40),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.all(8),
-                )
-              : null;
-          final picker = SizedBox(
-            width: compact ? constraints.maxWidth - 148 : 300,
-            child: DropdownButtonFormField<String>(
+      color: colors.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colors.border)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+              horizontal: dense ? 12 : 16, vertical: dense ? 2 : 10),
+          child: LayoutBuilder(builder: (context, constraints) {
+            final compact = dense || constraints.maxWidth < 600;
+            final squareStyle = IconButton.styleFrom(
+              minimumSize: Size.square(dense ? 36 : 42),
+              maximumSize: Size.square(dense ? 36 : 42),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: EdgeInsets.zero,
+              side: BorderSide(color: colors.border),
+              backgroundColor: colors.surface,
+              foregroundColor: colors.text,
+            );
+            final pickerField = DropdownButtonFormField<String>(
               key: ValueKey(selectedId),
               initialValue: selectedId,
               isExpanded: true,
               isDense: true,
-              style: dense ? theme.textTheme.bodySmall : null,
+              style: (dense
+                      ? theme.textTheme.bodySmall
+                      : theme.textTheme.bodyMedium)
+                  ?.copyWith(fontWeight: FontWeight.w600, color: colors.title),
+              borderRadius: BorderRadius.circular(12),
+              dropdownColor: colors.surface,
               decoration: InputDecoration(
                 labelText: 'Sélection du projet',
                 floatingLabelBehavior: FloatingLabelBehavior.always,
                 isDense: true,
+                prefixIcon: dense
+                    ? null
+                    : Icon(Icons.apartment_rounded,
+                        size: 19, color: colors.petrol),
+                prefixIconConstraints:
+                    const BoxConstraints(minWidth: 40, minHeight: 36),
                 constraints:
                     dense ? const BoxConstraints.tightFor(height: 40) : null,
                 contentPadding: EdgeInsets.symmetric(
-                    horizontal: 12, vertical: dense ? 0 : 8),
+                    horizontal: 12, vertical: dense ? 0 : 11),
               ),
-              icon: const Icon(Icons.expand_more),
+              icon: const Icon(Icons.unfold_more_rounded, size: 20),
               hint: Text(projects.isLoading
                   ? 'Chargement des chantiers…'
                   : projects.hasError
@@ -128,7 +149,7 @@ class ProjectWorkspaceToolbar extends ConsumerWidget {
                     child: _withBadge(
                       const Text('Tous les projets',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontWeight: FontWeight.w800)),
+                          style: TextStyle(fontWeight: FontWeight.w700)),
                       badges[_allProjects] ?? 0,
                     ),
                   ),
@@ -166,66 +187,74 @@ class ProjectWorkspaceToolbar extends ConsumerWidget {
                         }
                       }
                     },
-            ),
-          );
-          final menu = PopupMenuButton<String>(
-            tooltip: 'Ouvrir un module pour ce chantier',
-            enabled: project != null,
-            icon: const Icon(Icons.open_in_new),
-            style: compactButtonStyle,
-            onSelected: context.go,
-            itemBuilder: (_) => [
-              for (final destination in _destinations)
-                PopupMenuItem(
-                  value: destination.$1,
-                  child: Row(children: [
-                    SignatureIcon(destination.$3, size: 26),
-                    const SizedBox(width: 10),
-                    Flexible(
-                        child: Text(destination.$2,
-                            overflow: TextOverflow.ellipsis)),
-                  ]),
-                ),
-            ],
-          );
-          final addProject = ModuleEditGate(
-            module: 'projects',
-            child: IconButton(
-              tooltip: 'Nouveau projet',
-              style: compactButtonStyle,
-              onPressed: () => context.push('/projects/new'),
-              icon: const Icon(Icons.add_business_outlined),
-            ),
-          );
-          return Row(children: [
-            picker,
-            if (!compact) const Spacer(),
-            addProject,
-            menu,
-            Tooltip(
-              message: 'Actualiser les données du module',
-              child: compact
-                  ? IconButton(
-                      style: compactButtonStyle,
-                      onPressed: refreshing
-                          ? null
-                          : () => ref
-                              .read(moduleRefreshRevisionProvider.notifier)
-                              .refresh(),
-                      icon: refreshIcon,
-                    )
-                  : TextButton.icon(
-                      onPressed: refreshing
-                          ? null
-                          : () => ref
-                              .read(moduleRefreshRevisionProvider.notifier)
-                              .refresh(),
-                      icon: refreshIcon,
-                      label: const Text('Actualiser'),
-                    ),
-            ),
-          ]);
-        }),
+            );
+            final picker = compact
+                ? Expanded(child: pickerField)
+                : SizedBox(width: 360, child: pickerField);
+            final menu = PopupMenuButton<String>(
+              tooltip: 'Ouvrir un module pour ce chantier',
+              enabled: project != null,
+              icon: const Icon(Icons.open_in_new_rounded, size: 19),
+              style: squareStyle,
+              position: PopupMenuPosition.under,
+              onSelected: context.go,
+              itemBuilder: (_) => [
+                for (final destination in _destinations)
+                  PopupMenuItem(
+                    value: destination.$1,
+                    height: 44,
+                    child: Row(children: [
+                      SignatureIcon(destination.$3,
+                          size: 28,
+                          color: ModuleColors.forRoute(destination.$1)),
+                      const SizedBox(width: 12),
+                      Flexible(
+                          child: Text(destination.$2,
+                              overflow: TextOverflow.ellipsis)),
+                    ]),
+                  ),
+              ],
+            );
+            final addProject = ModuleEditGate(
+              module: 'projects',
+              child: IconButton(
+                tooltip: 'Nouveau projet',
+                style: squareStyle,
+                onPressed: () => context.push('/projects/new'),
+                icon: const Icon(Icons.add_business_outlined, size: 19),
+              ),
+            );
+            void refresh() =>
+                ref.read(moduleRefreshRevisionProvider.notifier).refresh();
+            const gap = SizedBox(width: 8);
+            return Row(children: [
+              picker,
+              if (!compact) const Spacer() else gap,
+              addProject,
+              gap,
+              menu,
+              gap,
+              Tooltip(
+                message: 'Actualiser les données du module',
+                child: compact
+                    ? IconButton(
+                        style: squareStyle,
+                        onPressed: refreshing ? null : refresh,
+                        icon: refreshIcon,
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: refreshing ? null : refresh,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 42),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        icon: refreshIcon,
+                        label: const Text('Actualiser'),
+                      ),
+              ),
+            ]);
+          }),
+        ),
       ),
     );
   }

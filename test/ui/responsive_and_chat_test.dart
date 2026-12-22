@@ -482,7 +482,7 @@ void main() {
 
       // Retour à tous les projets puis actualisation : rien n'est perdu.
       await choose('Tous les projets');
-      await tester.tap(find.byTooltip('Actualiser'));
+      await tester.tap(find.byTooltip('Actualiser les données du module'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Bonjour équipe'), findsOneWidget);
       expect(find.textContaining('Message projet A'), findsOneWidget);

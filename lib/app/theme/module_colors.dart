@@ -24,6 +24,12 @@ class ModuleColors {
   static const reports = Color(0xFFDC2626); // rouge
   static const settings = Color(0xFF64748B); // ardoise
 
+  // Modules regroupés (menu) : couleur du groupe.
+  static const projetsDepenses = projects;
+  static const finances = Color(0xFF047857); // vert finance
+  static const etudes = metrage;
+  static const chantier = planning;
+
   static const _byRoute = <String, Color>{
     '/dashboard': dashboard,
     '/projects': projects,
@@ -44,6 +50,7 @@ class ModuleColors {
     '/chat': chat,
     '/reports': reports,
     '/settings': settings,
+    '/finances': finances,
   };
 
   /// Couleur du module affiché à cette adresse (ardoise par défaut).

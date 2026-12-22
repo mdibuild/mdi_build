@@ -116,7 +116,7 @@ Future<void> _show(
 
 Finder _picker() => find.descendant(
       of: find.byType(ProjectWorkspaceToolbar),
-      matching: find.byType(DropdownButton<String>),
+      matching: find.byType(DropdownButton<Object?>),
     );
 
 void main() {
@@ -170,7 +170,7 @@ void main() {
       expect(find.text('Sélection du projet'), findsOneWidget);
       expect(_picker().hitTestable(), findsOneWidget);
       expect(
-          tester.widget<DropdownButton<String>>(_picker()).value, _projectA.id);
+          tester.widget<DropdownButton<Object?>>(_picker()).value, _projectA.id);
       expect(tester.takeException(), isNull);
     });
   }
@@ -183,7 +183,7 @@ void main() {
     addTearDown(container.dispose);
     await _show(tester, container, const PlanningPage());
     expect(
-        tester.widget<DropdownButton<String>>(_picker()).value, _projectA.id);
+        tester.widget<DropdownButton<Object?>>(_picker()).value, _projectA.id);
 
     await tester.tap(_picker());
     await tester.pumpAndSettle();
@@ -193,14 +193,14 @@ void main() {
     expect((await container.read(selectedProjectProvider.future))?.id,
         _projectB.id);
     expect(
-        tester.widget<DropdownButton<String>>(_picker()).value, _projectB.id);
+        tester.widget<DropdownButton<Object?>>(_picker()).value, _projectB.id);
     expect(find.textContaining('Chantier B'), findsWidgets);
 
     await _show(tester, container, const QuantitatifPage());
     expect(find.byType(ProjectWorkspaceToolbar), findsOneWidget);
     expect(find.text('Sélection du projet'), findsOneWidget);
     expect(
-        tester.widget<DropdownButton<String>>(_picker()).value, _projectB.id);
+        tester.widget<DropdownButton<Object?>>(_picker()).value, _projectB.id);
     expect(find.text('Projet courant : Chantier B'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

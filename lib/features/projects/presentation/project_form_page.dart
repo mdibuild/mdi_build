@@ -10,6 +10,20 @@ import 'providers/projects_providers.dart';
 import 'providers/selected_project_provider.dart';
 import '../../../core/utils/number_input.dart';
 
+/// Ouvre la fiche « Nouveau projet » par-dessus l'écran en cours, même
+/// depuis une fenêtre (achat, document…), et renvoie le projet créé (null si
+/// l'on revient sans enregistrer). Le projet créé devient aussi le projet de
+/// travail, comme depuis le bouton « Nouveau projet ».
+Future<Project?> openNewProjectForm(BuildContext context) {
+  return Navigator.of(context, rootNavigator: true).push<Project>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => const ProjectFormPage(),
+    ),
+  );
+}
+
+/// Fiche projet (création ou modification). Renvoie le projet enregistré.
 class ProjectFormPage extends ConsumerStatefulWidget {
   const ProjectFormPage({
     super.key,
@@ -55,6 +69,12 @@ class _ProjectFormPageState extends ConsumerState<ProjectFormPage> {
     }
 
     FocusScope.of(context).unfocus();
+    if (nameController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Saisissez le nom du projet.')),
+      );
+      return;
+    }
     setState(() => saving = true);
 
     try {
@@ -94,10 +114,12 @@ class _ProjectFormPageState extends ConsumerState<ProjectFormPage> {
 
       final repository = ref.read(projectsRepositoryProvider);
 
+      var saved = project;
       if (isEditing) {
         await repository.updateProject(project);
       } else {
         final newId = await repository.createProject(project);
+        saved = project.copyWith(id: newId);
         // Le nouveau chantier devient le chantier de travail, quel que soit
         // le module depuis lequel il a été créé.
         await ref.read(selectedProjectIdProvider.notifier).setProjectId(newId);
@@ -112,7 +134,9 @@ class _ProjectFormPageState extends ConsumerState<ProjectFormPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Projet enregistré.')),
       );
-      Navigator.of(context).pop();
+      // Renvoie le projet enregistré : une liste « Projet » peut ainsi
+      // sélectionner tout de suite le projet qu'on vient de créer.
+      Navigator.of(context).pop(saved);
     } catch (error, stackTrace) {
       debugPrint('Erreur création projet: $error');
       debugPrintStack(stackTrace: stackTrace);

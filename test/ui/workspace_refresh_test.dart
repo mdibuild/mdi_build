@@ -138,7 +138,7 @@ Future<void> _pumpWorkspace(
 
 Finder _toolbarPicker() => find.descendant(
       of: find.byType(ProjectWorkspaceToolbar),
-      matching: find.byType(DropdownButton<String>),
+      matching: find.byType(DropdownButton<Object?>),
     );
 
 Future<void> _selectB(WidgetTester tester) async {
@@ -182,7 +182,7 @@ void main() {
     expect(spaces.fetchedProjectIds.last, 'pB');
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'Salon');
-    expect(tester.widget<DropdownButton<String>>(_toolbarPicker()).value, 'pB');
+    expect(tester.widget<DropdownButton<Object?>>(_toolbarPicker()).value, 'pB');
     expect(find.text('1 espace(s) sur 2'), findsOneWidget);
 
     await tester.tap(find.descendant(
@@ -217,12 +217,12 @@ void main() {
     );
     await tester.tap(compactRefresh);
     await tester.pumpAndSettle();
-    expect(tester.widget<DropdownButton<String>>(_toolbarPicker()).value, 'pB');
+    expect(tester.widget<DropdownButton<Object?>>(_toolbarPicker()).value, 'pB');
 
     await tester.binding.setSurfaceSize(const Size(844, 390));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(tester.widget<DropdownButton<String>>(_toolbarPicker()).value, 'pB');
+    expect(tester.widget<DropdownButton<Object?>>(_toolbarPicker()).value, 'pB');
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'Salon');
     final toolbar = tester.getRect(find.byType(ProjectWorkspaceToolbar));

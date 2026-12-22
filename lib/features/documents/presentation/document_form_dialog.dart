@@ -11,6 +11,8 @@ import '../../projects/presentation/providers/current_profile_provider.dart';
 import '../../projects/presentation/providers/projects_providers.dart';
 import '../../projects/presentation/providers/selected_project_provider.dart';
 import 'providers/documents_providers.dart';
+import '../../../shared/presentation/project_create_action.dart';
+import '../../../shared/presentation/select_with_create.dart';
 
 class DocumentFormDialog extends ConsumerStatefulWidget {
   const DocumentFormDialog({
@@ -448,11 +450,10 @@ class _DocumentFormDialogState extends ConsumerState<DocumentFormDialog> {
                 ),
                 if (_editing && projects.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: projects.any((p) => p.id == projectId)
-                        ? projectId
-                        : null,
-                    isExpanded: true,
+                  SelectWithCreate<String>(
+                    value: projectId,
+                    createLabel: 'Nouveau projet…',
+                    onCreate: saving ? null : newProjectAction(context, ref),
                     decoration: const InputDecoration(
                       labelText: 'Chantier',
                       prefixIcon: Icon(Icons.apartment_outlined),

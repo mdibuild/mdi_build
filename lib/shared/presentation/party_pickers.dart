@@ -3,14 +3,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/client.dart';
+import '../../core/models/role_permissions.dart';
 import '../../core/models/supplier.dart';
+import '../../features/settings/presentation/client_form_dialog.dart';
 import '../../features/settings/presentation/providers/clients_providers.dart';
+import '../../features/settings/presentation/providers/role_permissions_providers.dart';
 import '../../features/settings/presentation/providers/suppliers_providers.dart';
+import '../../features/settings/presentation/supplier_form_dialog.dart';
+import 'select_with_create.dart';
+
+/// Vrai si le rôle connecté peut créer des clients et des fournisseurs
+/// (module « Clients & Fournisseurs » en modification).
+bool _canEditContacts(WidgetRef ref) =>
+    ref.watch(moduleLevelProvider('contacts')) == PermissionLevel.edit;
 
 /// Liste déroulante « Client » alimentée par la base (fiches clients actives).
 ///
 /// [value] est l'identifiant du client choisi (null = aucun).
 /// [onChanged] reçoit aussi la fiche complète (null si « Aucun »).
+/// « Nouveau client… » crée la fiche sur place et la sélectionne aussitôt.
 class ClientPickerField extends ConsumerWidget {
   const ClientPickerField({
     super.key,
@@ -18,32 +29,51 @@ class ClientPickerField extends ConsumerWidget {
     required this.onChanged,
     this.label = 'Client (base de données)',
     this.enabled = true,
+    this.allowCreate = true,
   });
 
   final String? value;
   final void Function(String? id, Client? client) onChanged;
   final String label;
   final bool enabled;
+  final bool allowCreate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(activeClientsProvider);
+    final canCreate = allowCreate && enabled && _canEditContacts(ref);
     return _PartyDropdown<Client>(
       label: label,
       icon: Icons.person_outline,
-      emptyHint: 'Aucun client enregistré (Paramètres → Clients)',
+      emptyHint: canCreate
+          ? 'Aucun client : choisissez « Nouveau client… »'
+          : 'Aucun client enregistré (Paramètres → Clients)',
       value: value,
       enabled: enabled,
-      async: async,
+      async: ref.watch(activeClientsProvider),
       idOf: (c) => c.id,
       nameOf: (c) => c.name,
       subtitleOf: (c) => c.contactName.isNotEmpty ? c.contactName : c.phone,
       onChanged: onChanged,
+      createLabel: 'Nouveau client…',
+      onCreate: !canCreate
+          ? null
+          : () async {
+              final created = await showDialog<Client>(
+                context: context,
+                builder: (_) => const ClientFormDialog(),
+              );
+              if (created != null) {
+                onChanged(created.id, created);
+              }
+            },
     );
   }
 }
 
 /// Liste déroulante « Fournisseur » alimentée par la base (fiches actives).
+///
+/// Si le fournisseur n'existe pas encore, « Nouveau fournisseur… » ouvre la
+/// fiche de création sur place ; le fournisseur créé est aussitôt choisi.
 class SupplierPickerField extends ConsumerWidget {
   const SupplierPickerField({
     super.key,
@@ -51,27 +81,43 @@ class SupplierPickerField extends ConsumerWidget {
     required this.onChanged,
     this.label = 'Fournisseur (base de données)',
     this.enabled = true,
+    this.allowCreate = true,
   });
 
   final String? value;
   final void Function(String? id, Supplier? supplier) onChanged;
   final String label;
   final bool enabled;
+  final bool allowCreate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(activeSuppliersProvider);
+    final canCreate = allowCreate && enabled && _canEditContacts(ref);
     return _PartyDropdown<Supplier>(
       label: label,
       icon: Icons.local_shipping_outlined,
-      emptyHint: 'Aucun fournisseur enregistré (Paramètres → Fournisseurs)',
+      emptyHint: canCreate
+          ? 'Aucun fournisseur : choisissez « Nouveau fournisseur… »'
+          : 'Aucun fournisseur enregistré (Paramètres → Fournisseurs)',
       value: value,
       enabled: enabled,
-      async: async,
+      async: ref.watch(activeSuppliersProvider),
       idOf: (s) => s.id,
       nameOf: (s) => s.name,
       subtitleOf: (s) => s.contactName.isNotEmpty ? s.contactName : s.phone,
       onChanged: onChanged,
+      createLabel: 'Nouveau fournisseur…',
+      onCreate: !canCreate
+          ? null
+          : () async {
+              final created = await showDialog<Supplier>(
+                context: context,
+                builder: (_) => const SupplierFormDialog(),
+              );
+              if (created != null) {
+                onChanged(created.id, created);
+              }
+            },
     );
   }
 }
@@ -88,6 +134,8 @@ class _PartyDropdown<T> extends StatelessWidget {
     required this.nameOf,
     required this.subtitleOf,
     required this.onChanged,
+    required this.createLabel,
+    this.onCreate,
   });
 
   final String label;
@@ -100,6 +148,11 @@ class _PartyDropdown<T> extends StatelessWidget {
   final String Function(T) nameOf;
   final String Function(T) subtitleOf;
   final void Function(String? id, T? item) onChanged;
+  final String createLabel;
+
+  /// Création sur place (la fiche créée est déjà transmise à [onChanged]) ;
+  /// null : pas de ligne « Nouveau… ».
+  final Future<void> Function()? onCreate;
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +160,7 @@ class _PartyDropdown<T> extends StatelessWidget {
       labelText: label,
       prefixIcon: Icon(icon),
     );
+    final create = onCreate;
     return async.when(
       loading: () => InputDecorator(
         decoration: decoration,
@@ -116,45 +170,48 @@ class _PartyDropdown<T> extends StatelessWidget {
         decoration: decoration.copyWith(errorText: 'Chargement impossible'),
         child: const SizedBox.shrink(),
       ),
-      data: (items) {
-        // La fiche choisie peut avoir été archivée : on garde la valeur
-        // seulement si elle existe encore dans la liste.
-        final known = items.any((e) => idOf(e) == value);
-        return DropdownButtonFormField<String?>(
-          initialValue: known ? value : null,
-          isExpanded: true,
-          decoration: decoration.copyWith(
-            helperText: items.isEmpty ? emptyHint : null,
+      // Une fiche archivée n'est plus dans la liste : elle s'affiche alors
+      // « — Aucun — » (SelectWithCreate ignore une valeur inconnue).
+      data: (items) => SelectWithCreate<String>(
+        value: value,
+        decoration: decoration.copyWith(
+          helperText: items.isEmpty ? emptyHint : null,
+        ),
+        createLabel: createLabel,
+        onCreate: create == null
+            ? null
+            : () async {
+                await create();
+                return null;
+              },
+        items: [
+          const DropdownMenuItem<String>(
+            value: null,
+            child: Text('— Aucun —'),
           ),
-          items: [
-            const DropdownMenuItem<String?>(
-              value: null,
-              child: Text('— Aucun —'),
-            ),
-            for (final item in items)
-              DropdownMenuItem<String?>(
-                value: idOf(item),
-                child: Text(
-                  subtitleOf(item).isEmpty
-                      ? nameOf(item)
-                      : '${nameOf(item)} · ${subtitleOf(item)}',
-                  overflow: TextOverflow.ellipsis,
-                ),
+          for (final item in items)
+            DropdownMenuItem<String>(
+              value: idOf(item),
+              child: Text(
+                subtitleOf(item).isEmpty
+                    ? nameOf(item)
+                    : '${nameOf(item)} · ${subtitleOf(item)}',
+                overflow: TextOverflow.ellipsis,
               ),
-          ],
-          onChanged: !enabled
-              ? null
-              : (id) {
-                  T? found;
-                  for (final e in items) {
-                    if (idOf(e) == id) {
-                      found = e;
-                    }
+            ),
+        ],
+        onChanged: !enabled
+            ? null
+            : (id) {
+                T? found;
+                for (final e in items) {
+                  if (idOf(e) == id) {
+                    found = e;
                   }
-                  onChanged(id, found);
-                },
-        );
-      },
+                }
+                onChanged(id, found);
+              },
+      ),
     );
   }
 }

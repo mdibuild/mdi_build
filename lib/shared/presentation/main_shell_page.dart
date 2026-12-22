@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme/app_palette_colors.dart';
 import '../../app/theme/app_spacing.dart';
+import '../../app/theme/module_colors.dart';
 import '../../core/providers/module_refresh_provider.dart';
 import '../../core/providers/navigation_history.dart';
 import '../../core/services/device_token_service.dart';
@@ -140,11 +141,16 @@ Future<void> confirmLogout(BuildContext context) async {
 
 /// Pastille d'une entrée du menu : messages non lus (chat), tâches à faire
 /// qui me sont destinées (suivi de chantier → check-list).
-int _badgeFor(WidgetRef ref, AppNavItem item) => switch (item.id) {
-      'chat' => ref.watch(chatUnreadTotalProvider),
-      'chantier' => ref.watch(checklistRemindersSyncProvider).value ?? 0,
+/// Pastille de compteur d'une adresse : messages non lus, rappels de la
+/// check-list.
+int _routeBadge(WidgetRef ref, String route) => switch (route) {
+      '/chat' => ref.watch(chatUnreadTotalProvider),
+      '/checklist' => ref.watch(checklistRemindersSyncProvider).value ?? 0,
       _ => 0,
     };
+
+int _badgeFor(WidgetRef ref, AppNavItem item) =>
+    item.routes.fold(0, (sum, route) => sum + _routeBadge(ref, route));
 
 // ---------------------------------------------------------------------------
 // Barre latérale (ordinateur, tablette, téléphone en paysage)
@@ -590,73 +596,177 @@ class _PhoneNavigationBar extends ConsumerWidget {
 
   final String location;
 
-  /// Nombre d'entrées directes (la dernière place est pour « Plus »).
-  static const _direct = 4;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.palette;
-    final open = [
-      for (final item in AppNavigation.all)
-        if (item != AppNavigation.settings && entryRoute(ref, item) != null)
-          item,
+    // Raccourcis prioritaires ouverts au rôle (Check-list, Messagerie, Achats).
+    final direct = [
+      for (final route in AppNavigation.phoneBarRoutes)
+        if (routeVisible(ref, route) && AppNavigation.shortcutFor(route) != null)
+          AppNavigation.shortcutFor(route)!,
     ];
-    final direct = open.take(_direct).toList();
-    final more = open.skip(_direct).toList();
-    final current = AppNavigation.itemFor(location);
-    final index = direct.indexOf(current);
-    final moreBadge =
-        more.fold<int>(0, (sum, item) => sum + _badgeFor(ref, item));
+    final directRoutes = {for (final s in direct) s.route};
+    // « Plus » : tout le reste ; son compteur ne répète pas ceux de la barre.
+    final moreBadge = [
+      for (final item in AppNavigation.all)
+        for (final route in visibleRoutes(ref, item))
+          if (!directRoutes.contains(route)) route,
+    ].fold<int>(0, (sum, route) => sum + _routeBadge(ref, route));
+    final selected = direct.where((s) => s.owns(location)).firstOrNull;
+    final path = Uri.tryParse(location)?.path ?? location;
 
-    Widget badged(Widget icon, int count) => Badge(
-          isLabelVisible: count > 0,
-          label: Text(count > 99 ? '99+' : '$count'),
-          child: icon,
-        );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: colors.border)),
-      ),
-      child: NavigationBar(
-        selectedIndex: index >= 0 ? index : direct.length,
-        onDestinationSelected: (i) {
-          if (i < direct.length) {
-            final route = entryRoute(ref, direct[i]);
-            if (route != null) {
-              context.go(route);
-            }
-          } else {
-            _showMoreSheet(context, more, current);
-          }
-        },
-        destinations: [
-          for (final item in direct)
-            NavigationDestination(
-              icon: badged(Icon(item.icon), _badgeFor(ref, item)),
-              selectedIcon:
-                  badged(Icon(item.selectedIcon), _badgeFor(ref, item)),
-              label: item.shortLabel ?? item.label,
-              tooltip: item.label,
-            ),
-          NavigationDestination(
-            icon: badged(const Icon(Icons.apps_rounded), moreBadge),
-            label: 'Plus',
-            tooltip: 'Autres modules et compte',
+    return Material(
+      color: colors.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: colors.border)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
+            child: Row(children: [
+              for (final shortcut in direct)
+                Expanded(
+                  child: _NavPastille(
+                    icon: shortcut == selected
+                        ? shortcut.selectedIcon
+                        : shortcut.icon,
+                    label: shortcut.label,
+                    color: shortcut.color,
+                    selected: shortcut == selected,
+                    badge: _routeBadge(ref, shortcut.route),
+                    onTap: () => context.go(shortcut.route),
+                  ),
+                ),
+              Expanded(
+                child: _NavPastille(
+                  icon: Icons.apps_rounded,
+                  label: 'Plus',
+                  tooltip: 'Tous les modules et mon compte',
+                  // Dans un module de « Plus », la pastille prend sa couleur.
+                  color: selected == null
+                      ? ModuleColors.forRoute(path)
+                      : ModuleColors.settings,
+                  selected: selected == null,
+                  badge: moreBadge,
+                  onTap: () => _showMoreSheet(context, directRoutes, location),
+                ),
+              ),
+            ]),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Feuille « Plus » du téléphone : autres modules, paramètres, compte.
+/// Pastille carrée arrondie d'un module : icône dans un carré coloré, nom
+/// dessous. Pleine quand le module est ouvert, teintée sinon.
+class _NavPastille extends StatelessWidget {
+  const _NavPastille({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+    this.badge = 0,
+    this.size = 46,
+    this.tooltip,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+  final int badge;
+  final double size;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    final radius = BorderRadius.circular(size * 0.32);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: tooltip ?? label,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Badge(
+                  isLabelVisible: badge > 0,
+                  label: Text(badge > 99 ? '99+' : '$badge'),
+                  offset: const Offset(6, -6),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    width: size,
+                    height: size,
+                    decoration: BoxDecoration(
+                      color: selected ? color : colors.tint(color, 0.13),
+                      borderRadius: radius,
+                      border: selected
+                          ? null
+                          : Border.all(color: colors.tint(color, 0.22)),
+                      boxShadow: selected
+                          ? [
+                              BoxShadow(
+                                color: color.withValues(alpha: 0.35),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Icon(
+                      icon,
+                      size: size * 0.5,
+                      color: selected ? Colors.white : colors.readable(color),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.2,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? colors.title : colors.textSoft,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Feuille « Plus » du téléphone : tous les modules absents de la barre, en
+/// pastilles rangées par rubrique, puis paramètres et compte.
 void _showMoreSheet(
-    BuildContext context, List<AppNavItem> items, AppNavItem current) {
+    BuildContext context, Set<String> barRoutes, String location) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    showDragHandle: true,
     builder: (sheetContext) => Consumer(
       builder: (sheetContext, ref, _) {
         final colors = sheetContext.palette;
@@ -671,47 +781,60 @@ void _showMoreSheet(
           }
         }
 
-        Widget tile(AppNavItem item) {
-          final badge = _badgeFor(ref, item);
-          final selected = item == current;
-          return Material(
-            color: selected ? colors.petrolSoft : colors.surfaceAlt,
-            borderRadius: BorderRadius.circular(AppRadius.tile),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.tile),
-              onTap: () => open(entryRoute(ref, item)),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: colors.tint(item.color, 0.14),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(item.icon,
-                            size: 20, color: colors.readable(item.color)),
-                      ),
-                      const Spacer(),
-                      UnreadBubble(count: badge),
-                    ]),
-                    const SizedBox(height: 10),
-                    Text(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
+        // Rubriques du menu, sans les raccourcis déjà dans la barre.
+        final groups = <(String, List<AppShortcut>)>[
+          for (final section in AppNavigation.sections)
+            (
+              section.label,
+              [
+                for (final item in section.items)
+                  for (final route in visibleRoutes(ref, item))
+                    if (!barRoutes.contains(route) &&
+                        AppNavigation.shortcutFor(route) != null)
+                      AppNavigation.shortcutFor(route)!,
+              ],
+            ),
+        ];
+
+        Widget group(String title, List<AppShortcut> shortcuts) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (title.isNotEmpty) ...[
+                  Text(
+                    title.toUpperCase(),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.9,
+                      color: colors.textSoft,
                     ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                GridView.count(
+                  crossAxisCount: 4,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 6,
+                  childAspectRatio: 1.0,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    for (final shortcut in shortcuts)
+                      _NavPastille(
+                        icon: shortcut.owns(location)
+                            ? shortcut.selectedIcon
+                            : shortcut.icon,
+                        label: shortcut.label,
+                        color: shortcut.color,
+                        selected: shortcut.owns(location),
+                        badge: _routeBadge(ref, shortcut.route),
+                        size: 52,
+                        onTap: () => open(shortcut.route),
+                      ),
                   ],
                 ),
-              ),
-            ),
-          );
-        }
+                const SizedBox(height: 18),
+              ],
+            );
 
         return SafeArea(
           top: false,
@@ -720,20 +843,14 @@ void _showMoreSheet(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (items.isNotEmpty) ...[
-                  Text('Modules', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 10),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.9,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    children: [for (final item in items) tile(item)],
-                  ),
-                  const SizedBox(height: 18),
-                ],
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Text('Tous les modules',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w800)),
+                ),
+                for (final (title, shortcuts) in groups)
+                  if (shortcuts.isNotEmpty) group(title, shortcuts),
                 DecoratedBox(
                   decoration: BoxDecoration(
                     border: Border.all(color: colors.border),

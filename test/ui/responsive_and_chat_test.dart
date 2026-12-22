@@ -441,7 +441,7 @@ void main() {
         ..seed('Livraison béton Oran', projectId: 'pB');
 
       Future<void> choose(String label) async {
-        await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+        await tester.tap(find.byType(DropdownButtonFormField<Object?>).first);
         await tester.pumpAndSettle();
         await tester.tap(find.text(label).last);
         await tester.pumpAndSettle();

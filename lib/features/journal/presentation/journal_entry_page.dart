@@ -15,6 +15,8 @@ import '../../projects/presentation/providers/current_profile_provider.dart';
 import '../../projects/presentation/providers/projects_providers.dart';
 import 'journal_page.dart';
 import 'journal_providers.dart';
+import '../../../shared/presentation/project_create_action.dart';
+import '../../../shared/presentation/select_with_create.dart';
 
 /// Photo choisie, pas encore envoyée.
 class _NewPhoto {
@@ -415,9 +417,10 @@ class _JournalEntryPageState extends ConsumerState<JournalEntryPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (canMove && projects.length > 1)
-                        DropdownButtonFormField<String>(
-                          initialValue: _projectId,
-                          isExpanded: true,
+                        SelectWithCreate<String>(
+                          value: _projectId,
+                          createLabel: 'Nouveau projet…',
+                          onCreate: newProjectAction(context, ref),
                           decoration:
                               const InputDecoration(labelText: 'Chantier'),
                           items: [

@@ -21,6 +21,10 @@ import '../../settings/presentation/providers/settings_providers.dart';
 import '../services/checklist_reminders.dart';
 import '../../../core/models/settings_user_entry.dart';
 import '../../projects/presentation/providers/project_scope_provider.dart';
+import '../../../core/utils/username_auth.dart';
+import '../../../shared/presentation/select_with_create.dart';
+import '../../settings/presentation/settings_page.dart';
+import '../../../core/enums/user_role.dart';
 
 final checklistRepositoryProvider =
     Provider<ChecklistRepository>((ref) => ChecklistRepository());
@@ -770,21 +774,48 @@ class _AssigneeField extends ConsumerWidget {
         ? const <SettingsUserEntry>[]
         : ref.watch(companyUsersProvider(profile.companyId)).value ??
             const <SettingsUserEntry>[];
-    final known = users.any((u) => u.id == value);
-    return DropdownButtonFormField<String?>(
-      initialValue: known ? value : null,
-      isExpanded: true,
+    final companyId = profile?.companyId;
+    // Seul le directeur crée des comptes (identifiant + mot de passe).
+    final canCreate =
+        profile?.role == UserRole.directeur && companyId != null;
+    return SelectWithCreate<String>(
+      value: value,
+      createLabel: 'Nouvel utilisateur…',
+      onCreate: !canCreate
+          ? null
+          : () async {
+              final username = await showDialog<String>(
+                context: context,
+                builder: (_) => const CreateUserDialog(),
+              );
+              if (username == null) {
+                return null;
+              }
+              // Le compte créé est retrouvé par son identifiant de connexion.
+              ref.invalidate(companyUsersProvider(companyId));
+              final fresh =
+                  await ref.read(companyUsersProvider(companyId).future);
+              final email = usernameToPseudoEmail(username);
+              final name = username.toLowerCase();
+              for (final u in fresh.reversed) {
+                if (u.email.toLowerCase() == email ||
+                    u.displayName.toLowerCase() == name) {
+                  return u.id;
+                }
+              }
+              return null;
+            },
       decoration: const InputDecoration(
         labelText: 'Destinée à',
         prefixIcon: Icon(Icons.person_pin_outlined),
       ),
       items: [
-        const DropdownMenuItem<String?>(
+        const DropdownMenuItem<String>(
           value: null,
           child: Text('— Personne —'),
         ),
         for (final u in users)
-          DropdownMenuItem<String?>(
+          DropdownMenuItem<String>(
             value: u.id,
             child: Text(
               u.id == profile?.id ? '${u.displayName} (moi)' : u.displayName,

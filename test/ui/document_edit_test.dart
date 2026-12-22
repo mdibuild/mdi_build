@@ -101,6 +101,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Immeuble Oran').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
 

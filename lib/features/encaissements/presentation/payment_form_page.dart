@@ -15,6 +15,8 @@ import '../../settings/presentation/providers/clients_providers.dart';
 import 'payment_ui.dart';
 import 'payments_providers.dart';
 import 'receipt_actions.dart';
+import '../../../shared/presentation/project_create_action.dart';
+import '../../../shared/presentation/select_with_create.dart';
 
 /// Ouvre la saisie d'un encaissement (nouveau, ou [payment] à modifier).
 /// [kind] et [targetId] présélectionnent la pièce réglée. Renvoie
@@ -359,10 +361,10 @@ class _PaymentFormPageState extends ConsumerState<PaymentFormPage> {
               children: [
                 const PremiumSectionHeader(title: 'Chantier et pièce réglée'),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('project:$projectId'),
-                  initialValue: projectId,
-                  isExpanded: true,
+                SelectWithCreate<String>(
+                  value: projectId,
+                  createLabel: 'Nouveau projet…',
+                  onCreate: newProjectAction(context, ref),
                   decoration: const InputDecoration(
                     labelText: 'Chantier',
                     prefixIcon: Icon(Icons.apartment_outlined),

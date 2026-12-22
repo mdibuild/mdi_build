@@ -6,6 +6,8 @@ import '../../../core/models/supplier.dart';
 import '../../projects/presentation/providers/current_profile_provider.dart';
 import 'providers/suppliers_providers.dart';
 
+/// Fiche fournisseur (création ou modification). Renvoie la fiche
+/// enregistrée, ou null si on annule.
 class SupplierFormDialog extends ConsumerStatefulWidget {
   const SupplierFormDialog({super.key, this.existing});
 
@@ -85,30 +87,30 @@ class _SupplierFormDialogState extends ConsumerState<SupplierFormDialog> {
       final repository = ref.read(suppliersRepositoryProvider);
       final now = DateTime.now();
 
+      final Supplier saved;
       if (isEditing) {
-        await repository.updateSupplier(
-          widget.existing!.copyWith(
-            name: name,
-            contactName: contactController.text.trim(),
-            phone: phoneController.text.trim(),
-            email: emailController.text.trim(),
-            address: addressController.text.trim(),
-            entityType: entityType,
-            legalNif: nifController.text.trim(),
-            legalNis: nisController.text.trim(),
-            legalRc: rcController.text.trim(),
-            legalArticleImposition: articleImpositionController.text.trim(),
-            notes: notesController.text.trim(),
-            updatedAt: now,
-          ),
+        saved = widget.existing!.copyWith(
+          name: name,
+          contactName: contactController.text.trim(),
+          phone: phoneController.text.trim(),
+          email: emailController.text.trim(),
+          address: addressController.text.trim(),
+          entityType: entityType,
+          legalNif: nifController.text.trim(),
+          legalNis: nisController.text.trim(),
+          legalRc: rcController.text.trim(),
+          legalArticleImposition: articleImpositionController.text.trim(),
+          notes: notesController.text.trim(),
+          updatedAt: now,
         );
+        await repository.updateSupplier(saved);
       } else {
         final profile = await ref.read(currentProfileProvider.future);
         if (profile == null) {
           throw Exception('Profil utilisateur introuvable.');
         }
 
-        await repository.createSupplier(
+        saved = await repository.createSupplier(
           Supplier(
             id: '',
             companyId: profile.companyId,
@@ -137,7 +139,9 @@ class _SupplierFormDialogState extends ConsumerState<SupplierFormDialog> {
         return;
       }
 
-      Navigator.of(context).pop(true);
+      // Renvoie la fiche enregistrée : un formulaire d'achat peut ainsi
+      // sélectionner tout de suite le fournisseur qu'on vient de créer.
+      Navigator.of(context).pop(saved);
     } catch (error) {
       if (!mounted) {
         return;
@@ -179,7 +183,7 @@ class _SupplierFormDialogState extends ConsumerState<SupplierFormDialog> {
                       ),
                     ),
                     IconButton(
-                      onPressed: () => Navigator.of(context).pop(false),
+                      onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close),
                     ),
                   ],
@@ -273,7 +277,7 @@ class _SupplierFormDialogState extends ConsumerState<SupplierFormDialog> {
                     OutlinedButton(
                       onPressed: _saving
                           ? null
-                          : () => Navigator.of(context).pop(false),
+                          : () => Navigator.of(context).pop(),
                       child: const Text('Annuler'),
                     ),
                     const SizedBox(width: 12),

@@ -6,6 +6,8 @@ import '../../../core/models/client.dart';
 import '../../projects/presentation/providers/current_profile_provider.dart';
 import 'providers/clients_providers.dart';
 
+/// Fiche client (création ou modification). Renvoie la fiche enregistrée,
+/// ou null si on annule.
 class ClientFormDialog extends ConsumerStatefulWidget {
   const ClientFormDialog({super.key, this.existing});
 
@@ -84,30 +86,30 @@ class _ClientFormDialogState extends ConsumerState<ClientFormDialog> {
       final repository = ref.read(clientsRepositoryProvider);
       final now = DateTime.now();
 
+      final Client saved;
       if (isEditing) {
-        await repository.updateClient(
-          widget.existing!.copyWith(
-            name: name,
-            contactName: contactController.text.trim(),
-            phone: phoneController.text.trim(),
-            email: emailController.text.trim(),
-            address: addressController.text.trim(),
-            entityType: entityType,
-            legalNif: nifController.text.trim(),
-            legalNis: nisController.text.trim(),
-            legalRc: rcController.text.trim(),
-            legalArticleImposition: articleImpositionController.text.trim(),
-            notes: notesController.text.trim(),
-            updatedAt: now,
-          ),
+        saved = widget.existing!.copyWith(
+          name: name,
+          contactName: contactController.text.trim(),
+          phone: phoneController.text.trim(),
+          email: emailController.text.trim(),
+          address: addressController.text.trim(),
+          entityType: entityType,
+          legalNif: nifController.text.trim(),
+          legalNis: nisController.text.trim(),
+          legalRc: rcController.text.trim(),
+          legalArticleImposition: articleImpositionController.text.trim(),
+          notes: notesController.text.trim(),
+          updatedAt: now,
         );
+        await repository.updateClient(saved);
       } else {
         final profile = await ref.read(currentProfileProvider.future);
         if (profile == null) {
           throw Exception('Profil utilisateur introuvable.');
         }
 
-        await repository.createClient(
+        saved = await repository.createClient(
           Client(
             id: '',
             companyId: profile.companyId,
@@ -136,7 +138,9 @@ class _ClientFormDialogState extends ConsumerState<ClientFormDialog> {
         return;
       }
 
-      Navigator.of(context).pop(true);
+      // Renvoie la fiche enregistrée : une liste « Client » peut ainsi
+      // sélectionner tout de suite le client qu'on vient de créer.
+      Navigator.of(context).pop(saved);
     } catch (error) {
       if (!mounted) {
         return;
@@ -176,7 +180,7 @@ class _ClientFormDialogState extends ConsumerState<ClientFormDialog> {
                       ),
                     ),
                     IconButton(
-                      onPressed: () => Navigator.of(context).pop(false),
+                      onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close),
                     ),
                   ],
@@ -270,7 +274,7 @@ class _ClientFormDialogState extends ConsumerState<ClientFormDialog> {
                     OutlinedButton(
                       onPressed: _saving
                           ? null
-                          : () => Navigator.of(context).pop(false),
+                          : () => Navigator.of(context).pop(),
                       child: const Text('Annuler'),
                     ),
                     const SizedBox(width: 12),

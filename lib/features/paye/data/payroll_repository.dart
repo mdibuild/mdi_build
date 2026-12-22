@@ -15,15 +15,21 @@ class PayrollRepository {
     return [for (final r in rows) PayWorker.fromMap(r)];
   }
 
-  Future<void> saveWorker(PayWorker worker) async {
+  /// Crée ou met à jour une personne ; renvoie son identifiant.
+  Future<String> saveWorker(PayWorker worker) async {
     if (worker.id.isEmpty) {
-      await _client.from('payroll_workers').insert(worker.toMap());
-    } else {
-      await _client
+      final row = await _client
           .from('payroll_workers')
-          .update(worker.toMap())
-          .eq('id', worker.id);
+          .insert(worker.toMap())
+          .select('id')
+          .single();
+      return row['id'].toString();
     }
+    await _client
+        .from('payroll_workers')
+        .update(worker.toMap())
+        .eq('id', worker.id);
+    return worker.id;
   }
 
   /// Supprime la personne, son pointage et ses acomptes.

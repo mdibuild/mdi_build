@@ -90,12 +90,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Future<void> _openCreateUserDialog(String companyId) async {
-    final created = await showDialog<bool>(
+    final created = await showDialog<String>(
       context: context,
-      builder: (_) => const _CreateUserDialog(),
+      builder: (_) => const CreateUserDialog(),
     );
 
-    if (created == true) {
+    if (created != null) {
       ref.invalidate(companyUsersProvider(companyId));
     }
   }
@@ -437,14 +437,16 @@ String _generatePassword() {
   return List.generate(12, (_) => chars[random.nextInt(chars.length)]).join();
 }
 
-class _CreateUserDialog extends ConsumerStatefulWidget {
-  const _CreateUserDialog();
+/// Création d'un compte utilisateur (réservée au directeur). Renvoie le nom
+/// d'utilisateur créé, ou null si on annule.
+class CreateUserDialog extends ConsumerStatefulWidget {
+  const CreateUserDialog({super.key});
 
   @override
-  ConsumerState<_CreateUserDialog> createState() => _CreateUserDialogState();
+  ConsumerState<CreateUserDialog> createState() => _CreateUserDialogState();
 }
 
-class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
+class _CreateUserDialogState extends ConsumerState<CreateUserDialog> {
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController(text: _generatePassword());
@@ -468,8 +470,9 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
     setState(() => _submitting = true);
 
     try {
+      final username = _usernameController.text.trim();
       await ref.read(settingsRepositoryProvider).createUser(
-            username: _usernameController.text.trim(),
+            username: username,
             password: _passwordController.text,
             role: _role.dbValue,
           );
@@ -478,7 +481,7 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
         return;
       }
 
-      Navigator.of(context).pop(true);
+      Navigator.of(context).pop(username);
     } catch (error) {
       if (!mounted) {
         return;
@@ -571,7 +574,7 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
       actions: [
         TextButton(
           onPressed:
-              _submitting ? null : () => Navigator.of(context).pop(false),
+              _submitting ? null : () => Navigator.of(context).pop(),
           child: const Text('Annuler'),
         ),
         FilledButton(

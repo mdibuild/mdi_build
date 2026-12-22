@@ -11,6 +11,7 @@ import '../../projects/presentation/providers/current_profile_provider.dart';
 import '../../../core/utils/formatting.dart';
 import '../../settings/presentation/providers/role_permissions_providers.dart';
 import '../data/payroll_repository.dart';
+import '../../../shared/presentation/select_with_create.dart';
 
 final payrollRepositoryProvider =
     Provider<PayrollRepository>((ref) => PayrollRepository());
@@ -513,7 +514,9 @@ class _PayePageState extends ConsumerState<PayePage> {
           ),
           if (canEdit)
             FilledButton.icon(
-              onPressed: workers.isEmpty ? null : () => _editAdvance(workers),
+              // Sans personne enregistrée, la fenêtre propose « Nouvelle
+              // personne… ».
+              onPressed: () => _editAdvance(workers),
               icon: const Icon(Icons.add),
               label: const Text('Acompte / avance'),
             ),
@@ -570,6 +573,7 @@ class _PayePageState extends ConsumerState<PayePage> {
         workers: workers,
         advance: advance,
         initialDay: inMonth ? _today() : _month,
+        onCreateWorker: () => _editWorker(null),
       ),
     );
     if (result == null) {
@@ -653,7 +657,9 @@ class _PayePageState extends ConsumerState<PayePage> {
     );
   }
 
-  Future<void> _editWorker(PayWorker? worker) async {
+  /// Fiche d'une personne (création si [worker] est null). Renvoie la
+  /// personne enregistrée, ou null (annulation, suppression, erreur).
+  Future<PayWorker?> _editWorker(PayWorker? worker) async {
     final result = await showModalBottomSheet<_WorkerResult>(
       context: context,
       isScrollControlled: true,
@@ -661,22 +667,36 @@ class _PayePageState extends ConsumerState<PayePage> {
       builder: (_) => _WorkerSheet(worker: worker),
     );
     if (result == null) {
-      return;
+      return null;
     }
     final repo = ref.read(payrollRepositoryProvider);
     if (result.delete) {
       await _write((_) => repo.deleteWorker(worker!.id));
-      return;
+      return null;
     }
-    await _write((companyId) => repo.saveWorker(PayWorker(
-          id: worker?.id ?? '',
-          companyId: companyId,
-          fullName: result.fullName!,
-          jobTitle: result.jobTitle!,
-          dailyRate: result.dailyRate!,
-          fixedSalary: result.fixedSalary!,
-          isActive: result.isActive!,
-        )));
+    PayWorker? saved;
+    await _write((companyId) async {
+      final draft = PayWorker(
+        id: worker?.id ?? '',
+        companyId: companyId,
+        fullName: result.fullName!,
+        jobTitle: result.jobTitle!,
+        dailyRate: result.dailyRate!,
+        fixedSalary: result.fixedSalary!,
+        isActive: result.isActive!,
+      );
+      final id = await repo.saveWorker(draft);
+      saved = PayWorker(
+        id: id,
+        companyId: companyId,
+        fullName: draft.fullName,
+        jobTitle: draft.jobTitle,
+        dailyRate: draft.dailyRate,
+        fixedSalary: draft.fixedSalary,
+        isActive: draft.isActive,
+      );
+    });
+    return saved;
   }
 
   // -------------------------------------------------------- Jours fériés
@@ -1166,9 +1186,13 @@ class _AdvanceSheet extends StatefulWidget {
     required this.workers,
     required this.initialDay,
     this.advance,
+    this.onCreateWorker,
   });
 
   final List<PayWorker> workers;
+
+  /// « Nouvelle personne… » : fiche personne, puis sélection.
+  final Future<PayWorker?> Function()? onCreateWorker;
   final DateTime initialDay;
   final PayAdvance? advance;
 
@@ -1178,6 +1202,9 @@ class _AdvanceSheet extends StatefulWidget {
 
 class _AdvanceSheetState extends State<_AdvanceSheet> {
   late String? _workerId = widget.advance?.workerId;
+
+  /// Personnes créées depuis cette fenêtre (« Nouvelle personne… »).
+  final List<PayWorker> _created = [];
   late DateTime _day = widget.advance?.day ?? widget.initialDay;
   late String _kind = widget.advance?.kind ?? 'acompte';
   late final _amount = TextEditingController(
@@ -1214,16 +1241,28 @@ class _AdvanceSheetState extends State<_AdvanceSheet> {
   @override
   Widget build(BuildContext context) {
     // Une personne inactive reste proposée si le versement la concerne.
-    final choices =
-        widget.workers.where((w) => w.isActive || w.id == _workerId).toList();
+    final choices = [
+      ...widget.workers,
+      ..._created,
+    ].where((w) => w.isActive || w.id == _workerId).toList();
+    final onCreateWorker = widget.onCreateWorker;
     return _sheet(
       context,
       widget.advance == null ? 'Acompte ou avance' : 'Modifier le versement',
       [
-        DropdownButtonFormField<String>(
-          initialValue:
-              choices.any((w) => w.id == _workerId) ? _workerId : null,
-          isExpanded: true,
+        SelectWithCreate<String>(
+          value: _workerId,
+          createLabel: 'Nouvelle personne…',
+          onCreate: onCreateWorker == null
+              ? null
+              : () async {
+                  final worker = await onCreateWorker();
+                  if (worker == null || !mounted) {
+                    return null;
+                  }
+                  setState(() => _created.add(worker));
+                  return worker.id;
+                },
           decoration: const InputDecoration(
             labelText: 'Personne',
             prefixIcon: Icon(Icons.person_outline),

@@ -42,12 +42,12 @@ class _ClientsPageState extends ConsumerState<ClientsPage> {
   }
 
   Future<void> _openForm({Client? existing}) async {
-    final saved = await showDialog<bool>(
+    final saved = await showDialog<Client>(
       context: context,
       builder: (_) => ClientFormDialog(existing: existing),
     );
 
-    if (saved == true) {
+    if (saved != null) {
       ref.invalidate(activeClientsProvider);
       ref.invalidate(archivedClientsProvider);
     }

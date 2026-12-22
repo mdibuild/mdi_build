@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/projects/presentation/providers/projects_providers.dart';
 import '../../features/projects/presentation/providers/selected_project_provider.dart';
 import 'premium_ui.dart';
+import 'project_create_action.dart';
 import 'project_workspace_toolbar.dart';
+import 'select_with_create.dart';
 
 /// Sélecteur de projet réutilisable : change le projet actif dans toute
 /// l'app (Devis, Chat, Métré, Planning...) via [selectedProjectIdProvider].
@@ -27,10 +29,11 @@ class ProjectSelectorCard extends ConsumerWidget {
       data: (projects) {
         return PremiumSurfaceCard(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: DropdownButtonFormField<String>(
-            key: ValueKey(currentProjectId),
-            isExpanded: true,
-            initialValue: currentProjectId,
+          child: SelectWithCreate<String>(
+            value: currentProjectId,
+            createLabel: 'Nouveau projet…',
+            // Le projet créé devient le projet actif (fiche projet).
+            onCreate: newProjectAction(context, ref),
             decoration: InputDecoration(
               labelText: labelText,
               prefixIcon: const Icon(Icons.apartment_outlined),

@@ -9,6 +9,8 @@ import '../../core/providers/module_refresh_provider.dart';
 import '../../features/projects/presentation/providers/projects_providers.dart';
 import '../../features/projects/presentation/providers/selected_project_provider.dart';
 import 'premium_ui.dart';
+import 'project_create_action.dart';
+import 'select_with_create.dart';
 import 'signature_icon.dart';
 import '../../features/projects/presentation/providers/project_scope_provider.dart';
 
@@ -110,10 +112,10 @@ class ProjectWorkspaceToolbar extends ConsumerWidget {
               backgroundColor: colors.surface,
               foregroundColor: colors.text,
             );
-            final pickerField = DropdownButtonFormField<String>(
-              key: ValueKey(selectedId),
-              initialValue: selectedId,
-              isExpanded: true,
+            final pickerField = SelectWithCreate<String>(
+              value: selectedId,
+              createLabel: 'Nouveau projet…',
+              onCreate: newProjectAction(context, ref),
               isDense: true,
               style: (dense
                       ? theme.textTheme.bodySmall

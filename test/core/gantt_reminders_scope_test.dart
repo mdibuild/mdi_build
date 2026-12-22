@@ -172,7 +172,7 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.tap(find.byType(DropdownButton<Object?>));
       await tester.pumpAndSettle();
       expect(find.text('Tous les projets'), findsWidgets);
       await tester.tap(find.text('Tous les projets').last);
@@ -180,8 +180,8 @@ void main() {
       expect(container.read(projectScopeAllProvider), isTrue);
       expect(
           tester
-              .widget<DropdownButton<String>>(
-                  find.byType(DropdownButton<String>))
+              .widget<DropdownButton<Object?>>(
+                  find.byType(DropdownButton<Object?>))
               .value,
           '__all__');
       expect(tester.takeException(), isNull);

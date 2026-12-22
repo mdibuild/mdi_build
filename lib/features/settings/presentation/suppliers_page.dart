@@ -42,12 +42,12 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
   }
 
   Future<void> _openForm({Supplier? existing}) async {
-    final saved = await showDialog<bool>(
+    final saved = await showDialog<Supplier>(
       context: context,
       builder: (_) => SupplierFormDialog(existing: existing),
     );
 
-    if (saved == true) {
+    if (saved != null) {
       ref.invalidate(activeSuppliersProvider);
       ref.invalidate(archivedSuppliersProvider);
     }

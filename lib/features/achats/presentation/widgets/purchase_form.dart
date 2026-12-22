@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/models/purchase.dart';
 import '../../../../core/models/purchase_item.dart';
+import '../../../../core/models/role_permissions.dart';
 import '../../../../shared/presentation/party_pickers.dart';
+import '../../../../shared/presentation/select_with_create.dart';
+import '../../../projects/presentation/project_form_page.dart';
+import '../../../settings/presentation/providers/role_permissions_providers.dart';
 import '../purchase_documents_section.dart';
+import 'lot_picker_field.dart';
 
 class PurchaseFormValue {
   const PurchaseFormValue({
@@ -25,7 +31,7 @@ class PurchaseFormValue {
   final String? supplierId;
 }
 
-class PurchaseForm extends StatefulWidget {
+class PurchaseForm extends ConsumerStatefulWidget {
   const PurchaseForm({
     super.key,
     required this.projectOptions,
@@ -40,19 +46,23 @@ class PurchaseForm extends StatefulWidget {
   final Future<void> Function(PurchaseFormValue value) onSubmit;
 
   @override
-  State<PurchaseForm> createState() => _PurchaseFormState();
+  ConsumerState<PurchaseForm> createState() => _PurchaseFormState();
 }
 
-class _PurchaseFormState extends State<PurchaseForm> {
+class _PurchaseFormState extends ConsumerState<PurchaseForm> {
   late final TextEditingController titleController;
-  late final TextEditingController lotController;
   late final TextEditingController notesController;
 
   String? selectedProjectId;
   String? selectedSupplierId;
+  String? selectedLot;
   bool saving = false;
 
   late List<_PurchaseItemDraft> items;
+
+  /// Projets créés depuis ce formulaire (« Nouveau projet… »), absents de
+  /// la liste reçue à l'ouverture.
+  final List<DropdownMenuItem<String>> _createdProjects = [];
 
   bool get isEditing => widget.initialPurchase != null;
 
@@ -71,10 +81,11 @@ class _PurchaseFormState extends State<PurchaseForm> {
     final purchase = widget.initialPurchase;
 
     titleController = TextEditingController(text: purchase?.title ?? '');
-    lotController = TextEditingController(text: purchase?.lot ?? '');
     notesController = TextEditingController(text: purchase?.notes ?? '');
     selectedProjectId = purchase?.projectId;
     selectedSupplierId = purchase?.supplierId;
+    final lot = purchase?.lot.trim() ?? '';
+    selectedLot = lot.isEmpty ? null : lot;
 
     if (widget.initialItems.isEmpty) {
       items = [_PurchaseItemDraft.empty()];
@@ -127,7 +138,7 @@ class _PurchaseFormState extends State<PurchaseForm> {
     }
 
     final title = titleController.text.trim();
-    final lot = lotController.text.trim();
+    final lot = selectedLot?.trim() ?? '';
 
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -145,7 +156,7 @@ class _PurchaseFormState extends State<PurchaseForm> {
 
     if (lot.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Saisis le lot / corps d’état.')),
+        const SnackBar(content: Text('Choisis le lot / corps d’état.')),
       );
       return;
     }
@@ -213,7 +224,6 @@ class _PurchaseFormState extends State<PurchaseForm> {
   @override
   void dispose() {
     titleController.dispose();
-    lotController.dispose();
     notesController.dispose();
 
     for (final item in items) {
@@ -223,8 +233,31 @@ class _PurchaseFormState extends State<PurchaseForm> {
     super.dispose();
   }
 
+  /// « Nouveau projet… » : fiche projet par-dessus l'achat, puis sélection.
+  Future<String?> _createProject() async {
+    final project = await openNewProjectForm(context);
+    if (project == null || !mounted) {
+      return null;
+    }
+    setState(() {
+      _createdProjects.add(DropdownMenuItem(
+        value: project.id,
+        child: Text(project.name, overflow: TextOverflow.ellipsis),
+      ));
+    });
+    return project.id;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final projectOptions = [
+      ...widget.projectOptions,
+      for (final created in _createdProjects)
+        if (!widget.projectOptions.any((o) => o.value == created.value))
+          created,
+    ];
+    final canCreateProject =
+        ref.watch(moduleLevelProvider('projects')) == PermissionLevel.edit;
     return ListView(
       shrinkWrap: true,
       children: [
@@ -241,9 +274,23 @@ class _PurchaseFormState extends State<PurchaseForm> {
           ),
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: selectedProjectId,
-          items: widget.projectOptions,
+        SelectWithCreate<String>(
+          value: selectedProjectId,
+          items: projectOptions,
+          createLabel: 'Nouveau projet…',
+          onCreate: canCreateProject ? _createProject : null,
+          // Nom de projet long : coupé « … » au lieu de déborder (téléphone).
+          selectedItemBuilder: (context) => [
+            for (final option in projectOptions)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: DefaultTextStyle.merge(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  child: option.child,
+                ),
+              ),
+          ],
           onChanged: (value) {
             setState(() => selectedProjectId = value);
           },
@@ -259,12 +306,9 @@ class _PurchaseFormState extends State<PurchaseForm> {
           onChanged: (id, _) => setState(() => selectedSupplierId = id),
         ),
         const SizedBox(height: 12),
-        TextField(
-          controller: lotController,
-          decoration: const InputDecoration(
-            labelText: 'Lot / corps d’état',
-            prefixIcon: Icon(Icons.work_outline),
-          ),
+        LotPickerField(
+          value: selectedLot,
+          onChanged: (lot) => setState(() => selectedLot = lot),
         ),
         const SizedBox(height: 12),
         TextField(
